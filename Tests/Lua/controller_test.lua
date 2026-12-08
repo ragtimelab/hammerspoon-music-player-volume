@@ -1,4 +1,4 @@
-local C = require("spotify.controller")
+local C = require("player.controller")
 local function eq(a, b) assert(a == b, tostring(a) .. " ~= " .. tostring(b)) end
 local function context()
     local x = {volume = 50, running = true, requests = {}, shows = {}, writes = {}, sets = {}, timers = {}}

@@ -3,7 +3,7 @@ set -euo pipefail
 root=${0:A:h:h:h}
 cd "$root"
 archive=$(./scripts/package)
-stage=$(mktemp -d "${TMPDIR:-/tmp}/spotify-volume-source-test.XXXXXX")
+stage=$(mktemp -d "${TMPDIR:-/tmp}/music-player-volume-source-test.XXXXXX")
 trap 'find "$stage" -depth -delete' EXIT
 (
     cd "${archive:h}"
@@ -16,10 +16,10 @@ tar -xzf "$archive" -C "$stage/source"
     cd "$stage/source"
     /usr/bin/shasum -a 256 -c SOURCE-SHA256SUMS >/dev/null
 )
-export HSV_INSTALL_ROOT="$stage/install"
-export HSV_HAMMERSPOON_DIR="$stage/config"
+export HMPV_INSTALL_ROOT="$stage/install"
+export HMPV_HAMMERSPOON_DIR="$stage/config"
 "$stage/source/scripts/install" --files-only
-manager="$HSV_INSTALL_ROOT/spotify-volume"
+manager="$HMPV_INSTALL_ROOT/music-player-volume"
 [[ "$("$manager" status)" == *'installed, inactive'* ]]
 "$manager" uninstall
 [[ "$("$manager" status)" == 'Not installed.' ]]

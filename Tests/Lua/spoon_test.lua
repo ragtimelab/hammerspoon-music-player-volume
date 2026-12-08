@@ -1,7 +1,7 @@
 local scriptPath = debug.getinfo(1, "S").source:sub(2)
 local testsDirectory = scriptPath:match("^(.*)/[^/]+$")
 local repositoryDirectory = testsDirectory:match("^(.*)/Tests/Lua$") or "."
-local spoonDirectory = repositoryDirectory .. "/Spoons/SpotifyVolume.spoon"
+local spoonDirectory = repositoryDirectory .. "/Spoons/MusicPlayerVolume.spoon"
 
 local function equal(actual, expected, message)
     if actual ~= expected then
@@ -55,7 +55,7 @@ return {
 
                     equal(scriptPathCalls, 1, "scriptPath call count")
                     equal(resourcePathCalls, 0, "resourcePath call count")
-                    equal(spoon.helperPath, spoonDirectory .. "/bin/spotify-osd", "helper path")
+                    equal(spoon.helperPath, spoonDirectory .. "/bin/music-player-osd", "helper path")
                     equal(package.path, originalPackagePath, "shared module search path")
                     equal(#spoon._hotkeys, 0, "no registered hotkeys")
                     equal(pcall(function() spoon:start() end), false, "start requires chosen hotkeys")

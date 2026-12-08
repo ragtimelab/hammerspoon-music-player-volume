@@ -1,12 +1,12 @@
 #!/bin/zsh
 set -euo pipefail
 repository_root=${0:A:h:h:h}
-test_root=$(mktemp -d /tmp/spotify-volume-source-test.XXXXXX)
+test_root=$(mktemp -d /tmp/music-player-volume-source-test.XXXXXX)
 trap 'find "$test_root" -depth -delete' EXIT
 
 check_exit() {
     local expected=$1 first=$2 second=$3 actual=0
-    PATH="$test_root" HSV_TEST_RG_EXIT="$first" HSV_TEST_RG_SECOND_EXIT="$second" \
+    PATH="$test_root" HMPV_TEST_RG_EXIT="$first" HMPV_TEST_RG_SECOND_EXIT="$second" \
         /bin/zsh "$repository_root/scripts/check-source" >"$test_root/output" 2>&1 || actual=$?
     if [[ "$actual" != "$expected" ]]; then
         print -u2 "Source check expected exit $expected, got $actual"

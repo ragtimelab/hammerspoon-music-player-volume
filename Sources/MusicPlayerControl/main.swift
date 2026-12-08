@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 import Darwin
-import SpotifyControlCore
+import MusicPlayerControlCore
 
 // A separate process owns synchronous Apple events. Never run these on the
 // Hammerspoon Lua thread. No application launch API is used here.
@@ -18,7 +18,7 @@ func code(_ string: String) -> UInt32 {
 }
 
 func fail(_ message: String, _ number: Int = 1) -> NSError {
-    NSError(domain: "SpotifyControl", code: number,
+    NSError(domain: "MusicPlayerControl", code: number,
             userInfo: [NSLocalizedDescriptionKey: message])
 }
 
@@ -75,11 +75,11 @@ let buildID = compiledBuildID
 var singletonContext = CFMessagePortContext(version: 0, info: nil, retain: nil, release: nil, copyDescription: nil)
 let singletonCallback: CFMessagePortCallBack = { _, _, _, _ in nil }
 guard let singletonPort = CFMessagePortCreateLocal(kCFAllocatorDefault,
-    "io.github.ragtimelab.hammerspoon-spotify-volume.control" as CFString,
+    "io.github.ragtimelab.hammerspoon-music-player-volume.control" as CFString,
     singletonCallback, &singletonContext, nil) else {
     output(["busy": true]); exit(75)
 }
-let stateQueue = DispatchQueue(label: "spotify-control.state")
+let stateQueue = DispatchQueue(label: "music-player-control.state")
 var pendingSave: DispatchWorkItem?
 var dirtySegment: Int?
 func flushState() throws {

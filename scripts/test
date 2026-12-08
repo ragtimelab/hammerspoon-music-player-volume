@@ -22,9 +22,9 @@ if [[ -z "$lua_binary" ]]; then
 fi
 
 "$lua_binary" Tests/Lua/run.lua
-swift run -Xswiftc -warnings-as-errors spotify-osd-protocol-tests
-swift run -Xswiftc -warnings-as-errors spotify-control-tests
-swift build -Xswiftc -warnings-as-errors --product spotify-control
+swift run -Xswiftc -warnings-as-errors music-player-osd-protocol-tests
+swift run -Xswiftc -warnings-as-errors music-player-control-tests
+swift build -Xswiftc -warnings-as-errors --product music-player-control
 
 for script in scripts/*; do
     [[ -f "$script" ]] || continue

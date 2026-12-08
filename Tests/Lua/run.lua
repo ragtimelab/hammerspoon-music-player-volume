@@ -1,7 +1,7 @@
 local scriptPath = debug.getinfo(1, "S").source:sub(2)
 local testsDirectory = scriptPath:match("^(.*)/[^/]+$")
 local repositoryDirectory = testsDirectory:match("^(.*)/Tests/Lua$") or "."
-local spoonDirectory = repositoryDirectory .. "/Spoons/SpotifyVolume.spoon"
+local spoonDirectory = repositoryDirectory .. "/Spoons/MusicPlayerVolume.spoon"
 
 package.path = table.concat({
     spoonDirectory .. "/?.lua",

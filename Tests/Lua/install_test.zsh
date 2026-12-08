@@ -1,7 +1,7 @@
 #!/bin/zsh
 set -euo pipefail
 repository_root=${0:A:h:h:h}
-test_root=$(mktemp -d "${TMPDIR:-/tmp}/spotify-volume-install-test.XXXXXX")
+test_root=$(mktemp -d "${TMPDIR:-/tmp}/music-player-volume-install-test.XXXXXX")
 trap 'find "$test_root" -depth -delete' EXIT
 mkdir -p "$test_root/source/scripts" "$test_root/config"
 cp "$repository_root/scripts/lifecycle.rb" "$test_root/source/scripts/"
@@ -14,17 +14,17 @@ set -euo pipefail
 BUILD
 chmod +x "$test_root/source/scripts/build"
 export TEST_ARTIFACT="$repository_root/.build/artifacts"
-export HSV_INSTALL_ROOT="$test_root/install"
-export HSV_HAMMERSPOON_DIR="$test_root/config"
+export HMPV_INSTALL_ROOT="$test_root/install"
+export HMPV_HAMMERSPOON_DIR="$test_root/config"
 manager="$test_root/source/scripts/lifecycle.rb"
 run() { /usr/bin/ruby "$manager" "$@"; }
-link="$HSV_HAMMERSPOON_DIR/Spoons/SpotifyVolume.spoon"
+link="$HMPV_HAMMERSPOON_DIR/Spoons/MusicPlayerVolume.spoon"
 
 run install --files-only
 active=$(readlink "$link")
 cmp "$test_root/original.lua" "$test_root/config/init.lua"
 [[ "$(run status)" == *'installed, inactive'* ]]
-[[ -x "$HSV_INSTALL_ROOT/spotify-volume" ]]
+[[ -x "$HMPV_INSTALL_ROOT/music-player-volume" ]]
 run install --files-only
 [[ "$(readlink "$link")" == "$active" ]]
 
@@ -41,8 +41,8 @@ class TestLifecycle < Lifecycle
     })
   end
 end
-config = File.join(ENV.fetch("HSV_HAMMERSPOON_DIR"), "init.lua")
-root = ENV.fetch("HSV_INSTALL_ROOT")
+config = File.join(ENV.fetch("HMPV_HAMMERSPOON_DIR"), "init.lua")
+root = ENV.fetch("HMPV_INSTALL_ROOT")
 original = File.binread(config)
 TestLifecycle.new.run("configure", [])
 raise "Managed loader missing" unless File.read(config).include?(Lifecycle::MANAGED)
@@ -70,7 +70,7 @@ if run install --files-only; then
     print -u2 "Damaged release accepted"
     exit 1
 fi
-cp "$TEST_ARTIFACT/SpotifyVolume.spoon/init.lua" "$active/init.lua"
+cp "$TEST_ARTIFACT/MusicPlayerVolume.spoon/init.lua" "$active/init.lua"
 touch "$active/extra.log"
 if run status; then
     print -u2 "Unexpected release file accepted"

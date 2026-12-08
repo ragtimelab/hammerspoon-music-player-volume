@@ -4,4 +4,5 @@ dist/
 *.dSYM/
 *.log
 *.tmp
+MusicPlayerVolume.spoon.zip
 SpotifyVolume.spoon.zip

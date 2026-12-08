@@ -26,7 +26,7 @@ let functionKeys: [UInt16: String] = [
 @MainActor
 func capture(_ action: String, distinctFrom: Binding?) -> Binding? {
     let alert = NSAlert()
-    alert.messageText = "Set the Spotify volume \(action) shortcut"
+    alert.messageText = "Set the music player volume \(action) shortcut"
     alert.informativeText = "Press a function key or a combination with Command, Option, Control, or Shift."
     let useButton = alert.addButton(withTitle: "Use Shortcut")
     useButton.keyEquivalent = ""

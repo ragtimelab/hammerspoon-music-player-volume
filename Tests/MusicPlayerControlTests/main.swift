@@ -1,6 +1,6 @@
 import Foundation
 import Darwin
-import SpotifyControlCore
+import MusicPlayerControlCore
 
 var descriptors: [Int32] = [0, 0]
 guard pipe(&descriptors) == 0 else { exit(1) }
@@ -15,7 +15,7 @@ close(descriptors[1])
 guard try readPipeChunk(descriptors[0]).isEmpty else { exit(1) }
 close(descriptors[0])
 
-let root = FileManager.default.temporaryDirectory.appendingPathComponent("spotify-state-tests-" + UUID().uuidString)
+let root = FileManager.default.temporaryDirectory.appendingPathComponent("music-player-state-tests-" + UUID().uuidString)
 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
 defer { try? FileManager.default.removeItem(at: root) }
 let path = root.appendingPathComponent("segment").path

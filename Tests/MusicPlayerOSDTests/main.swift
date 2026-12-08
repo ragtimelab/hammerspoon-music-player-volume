@@ -1,5 +1,5 @@
 import Foundation
-import SpotifyOSDCore
+import MusicPlayerOSDCore
 
 private var passed = 0
 private var failed = 0
@@ -54,8 +54,8 @@ check(
     invalidFramer.append(Data([0xFF, 0x0A])) == [.invalidUTF8],
     "report invalid UTF-8"
 )
-check(!spotifyOSDVersion.isEmpty, "program version")
-check(spotifyOSDProtocolVersion == 1, "protocol version")
+check(!musicPlayerOSDVersion.isEmpty, "program version")
+check(musicPlayerOSDProtocolVersion == 1, "protocol version")
 
 print("RESULT passed=\(passed) failed=\(failed)")
 if failed > 0 {

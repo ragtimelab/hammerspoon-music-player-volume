@@ -1,4 +1,4 @@
-# SpotifyVolume
+# MusicPlayerVolume
 
 **Use your own global shortcuts to adjust the Spotify desktop app's volume while you work in other apps.** macOS system volume and audio from other apps stay at their current levels. You can turn down the music while browsing or writing without switching to Spotify.
 
@@ -10,7 +10,7 @@
 
 ## Installation
 
-Open `Install-v<version>.txt` for the version you want on the [official releases page](https://github.com/ragtimelab/hammerspoon-spotify-volume/releases). Paste the command block into Terminal once to download that version's source, verify its SHA-256 checksum, and build and install it on your Mac.
+Open `Install-v<version>.txt` for the version you want on the [official releases page](https://github.com/ragtimelab/hammerspoon-music-player-volume/releases). Paste the command block into Terminal once to download that version's source, verify its SHA-256 checksum, and build and install it on your Mac.
 
 ## Shortcut setup
 
@@ -23,10 +23,10 @@ Spotify volume has 16 steps. Hold a shortcut to repeat the adjustment one step a
 ## Management
 
 ```sh
-"$HOME/Library/Application Support/Hammerspoon/SpotifyVolume/spotify-volume" status
-"$HOME/Library/Application Support/Hammerspoon/SpotifyVolume/spotify-volume" configure
-"$HOME/Library/Application Support/Hammerspoon/SpotifyVolume/spotify-volume" rollback
-"$HOME/Library/Application Support/Hammerspoon/SpotifyVolume/spotify-volume" uninstall
+"$HOME/Library/Application Support/Hammerspoon/MusicPlayerVolume/music-player-volume" status
+"$HOME/Library/Application Support/Hammerspoon/MusicPlayerVolume/music-player-volume" configure
+"$HOME/Library/Application Support/Hammerspoon/MusicPlayerVolume/music-player-volume" rollback
+"$HOME/Library/Application Support/Hammerspoon/MusicPlayerVolume/music-player-volume" uninstall
 ```
 
 To update, run the installation command from the new release. Uninstalling retains state and verified releases. To delete state, use `uninstall --purge-state`.

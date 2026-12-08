@@ -2,23 +2,23 @@
 
 ## Component boundaries
 
-`SpotifyVolume.spoon` integrates with Hammerspoon and handles global shortcut events at runtime. Three Swift executables provide native integration.
+`MusicPlayerVolume.spoon` integrates with Hammerspoon and handles global shortcut events at runtime. Three Swift executables provide native integration.
 
-- `spotify-control` controls the Spotify process by sending serial Apple events to its PID.
-- `spotify-osd` presents the volume HUD and plays its feedback sound.
-- `spotify-volume-keys` captures the user's chosen shortcuts during configuration.
+- `music-player-control` controls the Spotify process by sending serial Apple events to its PID.
+- `music-player-osd` presents the volume HUD and plays its feedback sound.
+- `music-player-volume-keys` captures the user's chosen shortcuts during configuration.
 
 ```text
 Configured shortcut (for example, F11/F12)
   → hs.hotkey pressed/repeat/released callback
   → controller
   → input FIFO and asynchronous adapter
-  → spotify-control (serial Apple events targeting the Spotify PID)
+  → music-player-control (serial Apple events targeting the Spotify PID)
   → Spotify sound volume
 
 controller
   → OSD supervisor
-  → persistent spotify-osd --server
+  → persistent music-player-osd --server
   → com.apple.OSDUIHelper
 ```
 
@@ -50,7 +50,7 @@ If Lua and the helper use different protocol versions, the supervisor stops the 
 
 ## Spotify control worker and state
 
-`spotify-control` handles `get`, `set`, and `write` over JSON Lines.
+`music-player-control` handles `get`, `set`, and `write` over JSON Lines.
 It validates each request's `id`, `generation`, `pid`, and `operation`. Responses
 echo the `id` and `generation` and include `ok` with either `value` or
 `error` and `code`. Lua waits for a response before sending the next frame,

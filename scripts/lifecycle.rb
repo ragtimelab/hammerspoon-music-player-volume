@@ -10,26 +10,26 @@ require "tmpdir"
 class Lifecycle
   ROOT = File.expand_path("..", __dir__)
   MANAGED = <<~LUA.freeze
-    -- BEGIN SpotifyVolume managed loader
+    -- BEGIN MusicPlayerVolume managed loader
     do
-      local entry = hs.configdir .. "/Spoons/SpotifyVolume.spoon/init.lua"
+      local entry = hs.configdir .. "/Spoons/MusicPlayerVolume.spoon/init.lua"
       if hs.fs.attributes(entry, "mode") == "file" then
         local ok, err = pcall(function()
-          assert(hs.loadSpoon("SpotifyVolume")):startConfigured()
+          assert(hs.loadSpoon("MusicPlayerVolume")):startConfigured()
         end)
-        if not ok then hs.printf("SpotifyVolume: %s", tostring(err)) end
+        if not ok then hs.printf("MusicPlayerVolume: %s", tostring(err)) end
       end
     end
-    -- END SpotifyVolume managed loader
+    -- END MusicPlayerVolume managed loader
   LUA
 
   def initialize
     File.umask(0o077)
-    @root = File.expand_path(ENV.fetch("HSV_INSTALL_ROOT", "~/Library/Application Support/Hammerspoon/SpotifyVolume"))
-    @config = File.expand_path(ENV.fetch("HSV_HAMMERSPOON_DIR", "~/.hammerspoon"))
+    @root = File.expand_path(ENV.fetch("HMPV_INSTALL_ROOT", "~/Library/Application Support/Hammerspoon/MusicPlayerVolume"))
+    @config = File.expand_path(ENV.fetch("HMPV_HAMMERSPOON_DIR", "~/.hammerspoon"))
     @releases = File.join(@root, "releases")
     @state = File.join(@root, "state")
-    @link = File.join(@config, "Spoons", "SpotifyVolume.spoon")
+    @link = File.join(@config, "Spoons", "MusicPlayerVolume.spoon")
     @init = File.join(@config, "init.lua")
     @keys = File.join(@state, "hotkeys.json")
     @status = File.join(@state, "runtime.json")
@@ -87,7 +87,7 @@ class Lifecycle
   end
 
   def atomic(path, contents, mode = 0o600)
-    temporary = File.join(File.dirname(path), ".spotify-volume-#{SecureRandom.hex(12)}")
+    temporary = File.join(File.dirname(path), ".music-player-volume-#{SecureRandom.hex(12)}")
     File.open(temporary, File::WRONLY | File::CREAT | File::EXCL | File::NOFOLLOW, 0o600) do |file|
       file.write(contents)
       file.chmod(mode)
@@ -111,14 +111,14 @@ class Lifecycle
 
   def release_id(bundle)
     return nil unless bundle
-    match = %r{\A#{Regexp.escape(@releases)}/([a-zA-Z0-9][a-zA-Z0-9.+_-]*)/SpotifyVolume\.spoon\z}.match(bundle)
+    match = %r{\A#{Regexp.escape(@releases)}/([a-zA-Z0-9][a-zA-Z0-9.+_-]*)/MusicPlayerVolume\.spoon\z}.match(bundle)
     raise "Spoon target is outside the managed releases" unless match
     match[1]
   end
 
   def bundle(id)
     raise "Invalid release ID" unless /\A[a-zA-Z0-9][a-zA-Z0-9.+_-]*\z/.match?(id.to_s)
-    File.join(@releases, id, "SpotifyVolume.spoon")
+    File.join(@releases, id, "MusicPlayerVolume.spoon")
   end
 
   def verify(destination)
@@ -138,16 +138,16 @@ class Lifecycle
       raise "Invalid release manifest" unless match && (match[2].split("/") & %w[. ..]).empty? && !entries.key?(match[2])
       entries[match[2]] = match[1]
     end
-    expected = %w[BUILD-INFO.json init.lua spotify/controller.lua spotify/osd_supervisor.lua
-                  spotify/runtime.lua spotify/transport.lua bin/spotify-osd bin/spotify-control bin/spotify-volume-keys]
+    expected = %w[BUILD-INFO.json init.lua player/controller.lua player/osd_supervisor.lua
+                  player/runtime.lua player/transport.lua bin/music-player-osd bin/music-player-control bin/music-player-volume-keys]
     raise "Unexpected release manifest" unless entries.keys.sort == expected.sort
-    directories = [destination, File.join(destination, "spotify"), File.join(destination, "bin")]
+    directories = [destination, File.join(destination, "player"), File.join(destination, "bin")]
     directories.each do |directory|
       stat = File.lstat(directory)
       raise "Unsafe release directory" unless stat.directory? && stat.uid == Process.uid && (stat.mode & 0o022).zero?
     end
-    actual = Dir.children(destination).grep_v(/\A(?:bin|spotify)\z/) +
-      Dir.children(directories[1]).map { |name| "spotify/#{name}" } +
+    actual = Dir.children(destination).grep_v(/\A(?:bin|player)\z/) +
+      Dir.children(directories[1]).map { |name| "player/#{name}" } +
       Dir.children(directories[2]).map { |name| "bin/#{name}" }
     raise "Unexpected installed files" unless actual.sort == expected.sort
     entries.each do |path, digest|
@@ -173,7 +173,7 @@ class Lifecycle
       File.unlink(@link) if entry?(@link)
       return
     end
-    temporary = File.join(File.dirname(@link), ".SpotifyVolume.#{SecureRandom.hex(12)}")
+    temporary = File.join(File.dirname(@link), ".MusicPlayerVolume.#{SecureRandom.hex(12)}")
     File.symlink(target, temporary)
     File.rename(temporary, @link)
   ensure
@@ -186,10 +186,10 @@ class Lifecycle
     release_id(current)
     build = File.join(ROOT, "scripts", "build")
     raise "Use the version-specific installer to install a release" unless File.executable?(build)
-    Dir.mktmpdir("spotify-build-", @root) do |stage|
+    Dir.mktmpdir("music-player-build-", @root) do |stage|
       output = File.join(stage, "artifact")
       raise "Build failed" unless system(build, output, out: $stderr)
-      source = File.join(output, "SpotifyVolume.spoon")
+      source = File.join(output, "MusicPlayerVolume.spoon")
       id, digest = verify_content(source)
       target = bundle(id)
       if entry?(File.dirname(target)) && !entry?(File.join(@releases, "#{id}.sha256"))
@@ -205,7 +205,7 @@ class Lifecycle
         atomic(File.join(@releases, "#{id}.sha256"), digest)
       end
       registered(target)
-      atomic(File.join(@root, "spotify-volume"), read_regular(__FILE__), 0o700)
+      atomic(File.join(@root, "music-player-volume"), read_regular(__FILE__), 0o700)
       active = (value(@init)&.include?(MANAGED) rescue false) && entry?(@keys)
       stage_change(target, current, {}) unless current == target
       if current != target && active
@@ -233,7 +233,7 @@ class Lifecycle
   end
 
   def capture_selection(target, arguments)
-    output, result = Open3.capture2(File.join(target, "bin", "spotify-volume-keys"), *arguments)
+    output, result = Open3.capture2(File.join(target, "bin", "music-player-volume-keys"), *arguments)
     return nil if result.exitstatus == 2
     raise "Could not capture shortcuts" unless result.success?
     output
@@ -251,7 +251,7 @@ class Lifecycle
     manual_config = File.symlink?(@init)
     original = manual_config ? nil : value(@init)
     managed = original&.include?(MANAGED)
-    manual_config ||= !managed && original.to_s.include?("SpotifyVolume")
+    manual_config ||= !managed && original.to_s.include?("MusicPlayerVolume")
     puts "Volume down: #{selection.fetch("down").fetch("label")}"
     puts "Volume up: #{selection.fetch("up").fetch("label")}"
     puts "\n#{MANAGED}" unless managed
@@ -393,7 +393,7 @@ class Lifecycle
     parent = runtime["hammerspoonPID"]
     control = runtime.fetch("control")
     if runtime.dig("volume", "synchronized") && control["ready"] &&
-       live_process?(control["pid"], "spotify-control", parent, File.join(target, "bin", "spotify-control"))
+       live_process?(control["pid"], "music-player-control", parent, File.join(target, "bin", "music-player-control"))
       puts "#{id}: active. Spotify volume control ready."
     else
       puts "#{id}: active. Spotify synchronization pending or failed."
@@ -421,7 +421,7 @@ class Lifecycle
     if args == ["--purge-state"]
       runtime = observed_runtime
       if runtime && %w[control helper].any? do |worker|
-           name = worker == "control" ? "spotify-control" : "spotify-osd"
+           name = worker == "control" ? "music-player-control" : "music-player-osd"
            live_process?(runtime.dig(worker, "pid"), name, runtime["hammerspoonPID"])
          end
         raise "Detach the Spoon and reload Hammerspoon before purging state"
@@ -433,7 +433,7 @@ class Lifecycle
     if args == ["--purge-state"]
       [@keys, @status, File.join(@state, "segment")].each { |path| File.unlink(path) if entry?(path) }
     end
-    puts "SpotifyVolume files detached. Reload Config in Hammerspoon. Verified releases retained."
+    puts "MusicPlayerVolume files detached. Reload Config in Hammerspoon. Verified releases retained."
   end
 end
 
@@ -441,7 +441,7 @@ if $PROGRAM_NAME == __FILE__
   begin
     Lifecycle.new.run(ARGV.shift, ARGV)
   rescue StandardError => error
-    warn "SpotifyVolume: #{error.message}"
+    warn "MusicPlayerVolume: #{error.message}"
     exit 1
   end
 end

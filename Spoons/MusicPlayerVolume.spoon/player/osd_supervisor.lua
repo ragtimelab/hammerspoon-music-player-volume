@@ -106,7 +106,7 @@ function Supervisor:_handleFailure(reason, busy)
     end
 
     self.failureCount = self.failureCount + 1
-    logError(self.logger, "spotify-osd failure %d: %s", self.failureCount, tostring(reason))
+    logError(self.logger, "music-player-osd failure %d: %s", self.failureCount, tostring(reason))
 
     local delay = self.restartDelays[self.failureCount]
     if delay then
@@ -216,7 +216,7 @@ function Supervisor:_start()
         end,
         function(streamTask, stdOut, stdErr)
             if stdErr and stdErr ~= "" then
-                logError(self.logger, "spotify-osd: %s", stdErr:gsub("%s+$", ""))
+                logError(self.logger, "music-player-osd: %s", stdErr:gsub("%s+$", ""))
             end
             if streamTask and stdOut and stdOut ~= "" then
                 self:_consumeOutput(stdOut, task, generation)
@@ -321,7 +321,7 @@ function Supervisor:_dispatch()
     self.ackTimer = self.timerFactory(self.ackTimeout, function()
         self.ackTimer = nil
         if self.task == task and self.generation == generation and self.inFlight then
-            logError(self.logger, "spotify-osd acknowledgement timeout")
+            logError(self.logger, "music-player-osd acknowledgement timeout")
             self.failureAfterStop = "acknowledgement timeout"
             self:_stopActive()
         end

@@ -16,7 +16,7 @@ fi
         print -u2 'Install Apple Command Line Tools with xcode-select --install and retry.'
         exit 1
     }
-stage=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/spotify-volume.XXXXXX")
+stage=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/music-player-volume.XXXXXX")
 trap '/usr/bin/find "$stage" -depth -delete' EXIT
 trap 'exit 1' HUP INT TERM
 archive="$stage/source.tar.gz"

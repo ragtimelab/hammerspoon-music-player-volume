@@ -1,13 +1,13 @@
 require("hs.ipc")
 
-hs.loadSpoon("SpotifyVolume")
+hs.loadSpoon("MusicPlayerVolume")
 
-spoon.SpotifyVolume:bindHotkeys({
+spoon.MusicPlayerVolume:bindHotkeys({
     down = {{}, "f11"},
     up = {{}, "f12"},
 })
 
-spoon.SpotifyVolume:start()
+spoon.MusicPlayerVolume:start()
 
 -- Unrelated configuration must survive installation and removal.
 hs.hotkey.bind({}, "f5", function() end)

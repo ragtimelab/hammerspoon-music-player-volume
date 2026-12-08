@@ -5,11 +5,11 @@ import Darwin
 /// before rename, including an attacker-created temporary symlink.
 public func persistSegment(_ segment: Int, path: String) throws {
     func error(_ operation: String) -> NSError {
-        NSError(domain: "SpotifyControl.State", code: Int(errno),
+        NSError(domain: "MusicPlayerControl.State", code: Int(errno),
                 userInfo: [NSLocalizedDescriptionKey: operation])
     }
     guard (0...16).contains(segment) else {
-        throw NSError(domain: "SpotifyControl.State", code: 64,
+        throw NSError(domain: "MusicPlayerControl.State", code: 64,
                       userInfo: [NSLocalizedDescriptionKey: "invalid-segment"])
     }
     let temporary = path + ".tmp." + String(getpid())

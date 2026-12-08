@@ -1,29 +1,29 @@
 local obj = {}
 obj.__index = obj
 
-obj.name = "SpotifyVolume"
+obj.name = "MusicPlayerVolume"
 obj.version = "development"
 obj.author = "ragtimelab"
-obj.homepage = "https://github.com/ragtimelab/hammerspoon-spotify-volume"
+obj.homepage = "https://github.com/ragtimelab/hammerspoon-music-player-volume"
 obj.license = "MIT"
 
 -- scriptPath() resolves the directory of this Spoon. resourcePath() expects a
 -- path *inside* that directory, so passing the Spoon name would add an invalid
 -- extra path component and could silently fall through to legacy Lua modules.
 local scriptRoot = hs.spoons.scriptPath():gsub("/$", "")
-local resourceRoot = assert(hs.fs.pathToAbsolute(scriptRoot), "Cannot resolve SpotifyVolume release")
+local resourceRoot = assert(hs.fs.pathToAbsolute(scriptRoot), "Cannot resolve MusicPlayerVolume release")
 -- Load only modules in this release. Do not modify the shared Lua loader.
 local modules = {}
 local function loadModule(name)
     if modules[name] then return modules[name] end
-    assert(name:match("^spotify%.[a-z_]+$"), "Invalid SpotifyVolume module")
+    assert(name:match("^player%.[a-z_]+$"), "Invalid MusicPlayerVolume module")
     local environment = setmetatable({require = loadModule}, {__index = _G})
     local chunk = assert(loadfile(resourceRoot .. "/" .. name:gsub("%.", "/") .. ".lua", "t", environment))
     local module = chunk()
     modules[name] = module
     return module
 end
-local Runtime = loadModule("spotify.runtime")
+local Runtime = loadModule("player.runtime")
 
 local function ensureDirectory(path)
     if hs.fs.attributes(path, "mode") == "directory" then
@@ -58,12 +58,12 @@ function obj:init()
     self._started = false
     self._shutdownCallback = nil
     self._previousShutdownCallback = nil
-    self.logger = hs.logger.new("SpotifyVolume", "warning")
+    self.logger = hs.logger.new("MusicPlayerVolume", "warning")
     self.stateDirectory = os.getenv("HOME")
-        .. "/Library/Application Support/Hammerspoon/SpotifyVolume/state"
+        .. "/Library/Application Support/Hammerspoon/MusicPlayerVolume/state"
     self.statePath = self.stateDirectory .. "/segment"
-    self.helperPath = resourceRoot .. "/bin/spotify-osd"
-    self.controlPath = resourceRoot .. "/bin/spotify-control"
+    self.helperPath = resourceRoot .. "/bin/music-player-osd"
+    self.controlPath = resourceRoot .. "/bin/music-player-control"
     -- Capture identity once; never read through a changed install symlink later.
     local metadataFile = io.open(resourceRoot .. "/BUILD-INFO.json", "r")
     if metadataFile then
@@ -145,7 +145,7 @@ end
 function obj:_setHotkeysEnabled(enabled)
     for _, hotkey in ipairs(self._hotkeys) do
         if enabled then
-            assert(hotkey:enable(), "Cannot enable chosen SpotifyVolume shortcut")
+            assert(hotkey:enable(), "Cannot enable chosen MusicPlayerVolume shortcut")
         else
             hotkey:disable()
         end
@@ -160,7 +160,7 @@ function obj:_deleteHotkeys()
 end
 
 function obj:bindHotkeys(mapping)
-    assert(type(mapping) == "table", "Choose both SpotifyVolume hotkeys first")
+    assert(type(mapping) == "table", "Choose both MusicPlayerVolume hotkeys first")
     local downModifiers, downKey = normalizeBinding(mapping.down, "down")
     local upModifiers, upKey = normalizeBinding(mapping.up, "up")
 
@@ -190,9 +190,9 @@ function obj:start()
         return self
     end
 
-    assert(#self._hotkeys == 2, "Choose both SpotifyVolume hotkeys before starting")
+    assert(#self._hotkeys == 2, "Choose both MusicPlayerVolume hotkeys before starting")
     local ok, err = ensureDirectory(self.stateDirectory)
-    assert(ok, "failed to create SpotifyVolume state directory: " .. tostring(err))
+    assert(ok, "failed to create MusicPlayerVolume state directory: " .. tostring(err))
 
     self._runtime = Runtime.start({
         hs = hs,

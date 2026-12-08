@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import SpotifyOSDCore
+import MusicPlayerOSDCore
 
 @objc protocol OSDUIHelperProtocol {
     func showImage(
@@ -18,7 +18,7 @@ import SpotifyOSDCore
 private let standardOutput = FileHandle.standardOutput
 private let standardError = FileHandle.standardError
 private let serverPortName =
-    "io.github.ragtimelab.hammerspoon-spotify-volume.osd" as CFString
+    "io.github.ragtimelab.hammerspoon-music-player-volume.osd" as CFString
 
 private let serverPortCallback: CFMessagePortCallBack = { _, _, _, _ in nil }
 
@@ -131,7 +131,7 @@ final class HUDServer {
             }
         }
 
-        writeLine("READY \(spotifyOSDProtocolVersion) \(spotifyOSDBuildID)")
+        writeLine("READY \(musicPlayerOSDProtocolVersion) \(musicPlayerOSDBuildID)")
         RunLoop.main.run()
         exit(EXIT_SUCCESS)
     }

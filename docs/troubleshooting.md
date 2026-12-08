@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Use the installed `spotify-volume status` command from the path in the README.
+Use the installed `music-player-volume status` command from the path in the README.
 If it reports that activation is pending, select **Reload Config** in Hammerspoon
 and run `status --after-reload`. Shortcut setup can be resumed with `configure`.
 

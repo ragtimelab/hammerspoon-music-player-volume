@@ -1,4 +1,4 @@
-local Runtime = require("spotify.runtime")
+local Runtime = require("player.runtime")
 
 local function equal(actual, expected, message)
     if actual ~= expected then
@@ -139,7 +139,7 @@ local function makeContext(initialPID)
     context.runtime = Runtime.start({
         hs = hs,
         osascript = {},
-        helperPath = "/test/spotify-osd",
+        helperPath = "/test/music-player-osd",
         statePath = "/test/state",
         spotify = spotify,
         transport = {setPID = function() end, shutdown = function() end, status = function() return {} end},

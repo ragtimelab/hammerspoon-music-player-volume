@@ -1,4 +1,4 @@
-local Transport = require("spotify.transport")
+local Transport = require("player.transport")
 local function eq(a,b) assert(a == b, tostring(a) .. " ~= " .. tostring(b)) end
 local function context()
     local c = {tasks = {}, timers = {}, messages = {}, results = {}}

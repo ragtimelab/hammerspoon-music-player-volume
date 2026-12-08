@@ -31,28 +31,28 @@ trap '[[ ! -d "$stage" ]] || find "$stage" -depth -delete; [[ -z ${lock:-} ]] ||
 trap 'exit 1' INT TERM
 snapshot="$stage/input"
 mkdir -p "$snapshot/Sources"
-for directory in BuildIdentity SpotifyControl SpotifyControlCore SpotifyOSD SpotifyOSDCore SpotifyVolumeKeys; do
+for directory in BuildIdentity MusicPlayerControl MusicPlayerControlCore MusicPlayerOSD MusicPlayerOSDCore MusicPlayerVolumeKeys; do
     mkdir "$snapshot/Sources/$directory"
     for source_file in Sources/"$directory"/*.swift; do
         [[ -f "$source_file" && ! -L "$source_file" ]] || exit 1
         cp "$source_file" "$snapshot/Sources/$directory/"
     done
 done
-mkdir -p "$snapshot/Tests/SpotifyControlTests" "$snapshot/Tests/SpotifyOSDTests"
-cp Tests/SpotifyControlTests/main.swift "$snapshot/Tests/SpotifyControlTests/"
-cp Tests/SpotifyOSDTests/main.swift "$snapshot/Tests/SpotifyOSDTests/"
+mkdir -p "$snapshot/Tests/MusicPlayerControlTests" "$snapshot/Tests/MusicPlayerOSDTests"
+cp Tests/MusicPlayerControlTests/main.swift "$snapshot/Tests/MusicPlayerControlTests/"
+cp Tests/MusicPlayerOSDTests/main.swift "$snapshot/Tests/MusicPlayerOSDTests/"
 cp Package.swift "$snapshot/Package.swift"
 printf 'public let buildVersion = "%s"\npublic let buildIdentity = "%s"\n' "$version" "$build_id" > "$snapshot/Sources/BuildIdentity/BuildIdentity.swift"
 
 output="$stage/output"
-bundle="$output/SpotifyVolume.spoon"
-mkdir -p "$bundle/bin" "$bundle/spotify"
-for source_file in init.lua spotify/controller.lua spotify/osd_supervisor.lua spotify/runtime.lua spotify/transport.lua; do
-    input="Spoons/SpotifyVolume.spoon/$source_file"
+bundle="$output/MusicPlayerVolume.spoon"
+mkdir -p "$bundle/bin" "$bundle/player"
+for source_file in init.lua player/controller.lua player/osd_supervisor.lua player/runtime.lua player/transport.lua; do
+    input="Spoons/MusicPlayerVolume.spoon/$source_file"
     [[ -f "$input" && ! -L "$input" ]] || exit 1
     cp "$input" "$bundle/$source_file"
 done
-for product in spotify-control spotify-osd spotify-volume-keys; do
+for product in music-player-control music-player-osd music-player-volume-keys; do
     /usr/bin/xcrun swift build --package-path "$snapshot" -c release --arch "$architecture" \
         --product "$product" -Xswiftc -warnings-as-errors >&2
     binary="$snapshot/.build/$architecture-apple-macosx/release/$product"
@@ -72,4 +72,4 @@ if [[ -d "$artifact_root" && -z ${1:-} ]]; then
 fi
 [[ ! -e "$artifact_root" && ! -L "$artifact_root" ]] || exit 1
 /bin/mv "$output" "$artifact_root"
-print "$artifact_root/SpotifyVolume.spoon"
+print "$artifact_root/MusicPlayerVolume.spoon"

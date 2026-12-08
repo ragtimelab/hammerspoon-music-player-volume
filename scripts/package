@@ -14,7 +14,7 @@ mkdir "$stage/source" "$stage/output"
 
 # Only committed product, installer, and required SwiftPM files enter the archive.
 paths=(VERSION Package.swift LICENSE README.md Sources Spoons scripts
-    Tests/SpotifyControlTests/main.swift Tests/SpotifyOSDTests/main.swift)
+    Tests/MusicPlayerControlTests/main.swift Tests/MusicPlayerOSDTests/main.swift)
 git ls-tree -r "$commit" -- "${paths[@]}" | awk '
     ($1 != "100644" && $1 != "100755") || NF != 4 ||
         $4 !~ /^[a-zA-Z0-9._\/-]+$/ { bad = 1 }
@@ -27,15 +27,15 @@ print -r -- "$commit" > "$stage/source/SOURCE-COMMIT"
 done) > "$stage/source-manifest"
 mv "$stage/source-manifest" "$stage/source/SOURCE-SHA256SUMS"
 
-archive="SpotifyVolume-$version-source.tar.gz"
+archive="MusicPlayerVolume-$version-source.tar.gz"
 COPYFILE_DISABLE=1 /usr/bin/tar --format ustar -czf "$stage/output/$archive" -C "$stage/source" .
 (cd "$stage/output"; /usr/bin/shasum -a 256 "$archive" > "$archive.sha256")
 digest=$(cut -d ' ' -f 1 "$stage/output/$archive.sha256")
-url="https://github.com/ragtimelab/hammerspoon-spotify-volume/releases/download/v$version/$archive"
+url="https://github.com/ragtimelab/hammerspoon-music-player-volume/releases/download/v$version/$archive"
 {
-    print -r -- "/bin/zsh -s -- '$url' '$digest' <<'SPOTIFY_VOLUME_INSTALL'"
+    print -r -- "/bin/zsh -s -- '$url' '$digest' <<'MUSIC_PLAYER_VOLUME_INSTALL'"
     cat "$stage/source/scripts/bootstrap"
-    print -r -- "SPOTIFY_VOLUME_INSTALL"
+    print -r -- "MUSIC_PLAYER_VOLUME_INSTALL"
 } > "$stage/output/Install-v$version.txt"
 
 # Publish one complete directory. Each invocation owns its output.

@@ -1,4 +1,4 @@
-local OSDSupervisor = require("spotify.osd_supervisor")
+local OSDSupervisor = require("player.osd_supervisor")
 
 local function equal(actual, expected, message)
     if actual ~= expected then
@@ -14,7 +14,7 @@ local function makeContext()
     }
 
     local supervisor = OSDSupervisor.new({
-        executable = "/test/spotify-osd",
+        executable = "/test/music-player-osd",
         taskFactory = function(_, terminationCallback, streamCallback)
             context.nextPID = context.nextPID + 1
             local task = {

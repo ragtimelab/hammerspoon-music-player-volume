@@ -1,9 +1,9 @@
 import Foundation
 import BuildIdentity
 
-public let spotifyOSDVersion = buildVersion
-public let spotifyOSDBuildID = buildIdentity
-public let spotifyOSDProtocolVersion = 1
+public let musicPlayerOSDVersion = buildVersion
+public let musicPlayerOSDBuildID = buildIdentity
+public let musicPlayerOSDProtocolVersion = 1
 
 public enum ServerCommand: Equatable {
     case show(Int)

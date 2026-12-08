@@ -1,16 +1,16 @@
 import Foundation
-import SpotifyOSDCore
+import MusicPlayerOSDCore
 
 let arguments = CommandLine.arguments
 
 guard arguments.count == 2 else {
-    writeLine("Usage: spotify-osd <0-16> | --server | --version", to: .standardError)
+    writeLine("Usage: music-player-osd <0-16> | --server | --version", to: .standardError)
     exit(64)
 }
 
 switch arguments[1] {
 case "--version":
-    writeLine("spotify-osd \(spotifyOSDVersion) protocol=\(spotifyOSDProtocolVersion) build=\(spotifyOSDBuildID)")
+    writeLine("music-player-osd \(musicPlayerOSDVersion) protocol=\(musicPlayerOSDProtocolVersion) build=\(musicPlayerOSDBuildID)")
     exit(EXIT_SUCCESS)
 case "--server":
     guard let server = HUDServer() else {
@@ -20,7 +20,7 @@ case "--server":
     server.run()
 default:
     guard let segment = parseSegment(arguments[1]) else {
-        writeLine("Usage: spotify-osd <0-16> | --server | --version", to: .standardError)
+        writeLine("Usage: music-player-osd <0-16> | --server | --version", to: .standardError)
         exit(64)
     }
     runOneShot(segment: segment)

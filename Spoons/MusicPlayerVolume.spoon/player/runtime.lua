@@ -1,6 +1,6 @@
-local Controller = require("spotify.controller")
-local OSDSupervisor = require("spotify.osd_supervisor")
-local Transport = require("spotify.transport")
+local Controller = require("player.controller")
+local OSDSupervisor = require("player.osd_supervisor")
+local Transport = require("player.transport")
 local Runtime = {}
 Runtime.__index = Runtime
 local module = {}
@@ -8,7 +8,7 @@ local module = {}
 function module.start(o)
     local hs = assert(o.hs, "Hammerspoon API is required")
     local self = setmetatable({hs = hs, bundleID = o.bundleID or "com.spotify.client",
-        logger = o.logger or hs.logger.new("spotify-volume", "warning"),
+        logger = o.logger or hs.logger.new("music-player-volume", "warning"),
         buildID = o.buildID or "development", shuttingDown = false}, Runtime)
     self.injectedSpotify = o.spotify ~= nil
     local timerFactory = function(delay, callback) return hs.timer.doAfter(delay, callback) end
@@ -22,7 +22,7 @@ function module.start(o)
             if killer then killer:start() end
         end})
     self.transport = o.transport or Transport.new({hs = hs,
-        executable = o.controlPath or o.helperPath:gsub("spotify%-osd$", "spotify-control"),
+        executable = o.controlPath or o.helperPath:gsub("music%-player%-osd$", "music-player-control"),
         statePath = o.statePath, buildID = self.buildID})
     local spotify = o.spotify or {
         isRunning = function() return self.spotifyPID ~= nil end,
