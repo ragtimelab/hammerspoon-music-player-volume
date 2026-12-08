@@ -13,9 +13,16 @@ checksum. The local release manifest checks the files installed on disk.
 The installer keeps releases under
 `~/Library/Application Support/Hammerspoon/MusicPlayerVolume/releases/` and
 switches the Hammerspoon Spoon link after validating the selected release.
-Shortcut preferences and volume state live in the sibling `state` directory.
+Shortcut preferences (`hotkeys.json`), per-player volume state (`segment-music`,
+`segment-spotify`), and `active-player` live in the sibling `state` directory.
 After a configuration change or update, use **Reload Config** in Hammerspoon and
-run `music-player-volume status --after-reload` from the installed manager path shown in the README.
+run `music-player-volume status --after-reload` from the installed manager path
+shown in the README.
+
+When migrating from a prior `SpotifyVolume` installation, run
+`"$HOME/Library/Application Support/Hammerspoon/SpotifyVolume/spotify-volume" uninstall`
+and reload Hammerspoon before configuring `MusicPlayerVolume` so shortcuts do
+not conflict.
 
 If a pending change needs to be cancelled, use `rollback` and reload. A regular
 rollback selects the previous registered release. Keep legacy private

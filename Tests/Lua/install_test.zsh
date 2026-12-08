@@ -81,5 +81,12 @@ run uninstall
 [[ ! -e "$link" && ! -L "$link" ]]
 cmp "$test_root/original.lua" "$test_root/config/init.lua"
 run install --files-only
+mkdir -p "$HMPV_INSTALL_ROOT/state"
+printf '10' > "$HMPV_INSTALL_ROOT/state/segment-music"
+printf '6' > "$HMPV_INSTALL_ROOT/state/segment-spotify"
+printf 'music' > "$HMPV_INSTALL_ROOT/state/active-player"
 run uninstall --purge-state
+[[ ! -e "$HMPV_INSTALL_ROOT/state/segment-music" ]]
+[[ ! -e "$HMPV_INSTALL_ROOT/state/segment-spotify" ]]
+[[ ! -e "$HMPV_INSTALL_ROOT/state/active-player" ]]
 print "PASS files-only install, release reuse checks, integrity failure and uninstall"

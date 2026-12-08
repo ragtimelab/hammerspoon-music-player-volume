@@ -61,7 +61,6 @@ function obj:init()
     self.logger = hs.logger.new("MusicPlayerVolume", "warning")
     self.stateDirectory = os.getenv("HOME")
         .. "/Library/Application Support/Hammerspoon/MusicPlayerVolume/state"
-    self.statePath = self.stateDirectory .. "/segment"
     self.helperPath = resourceRoot .. "/bin/music-player-osd"
     self.controlPath = resourceRoot .. "/bin/music-player-control"
     -- Capture identity once; never read through a changed install symlink later.
@@ -197,11 +196,10 @@ function obj:start()
     self._runtime = Runtime.start({
         hs = hs,
         logger = self.logger,
-        bundleID = "com.spotify.client",
         helperPath = self.helperPath,
         controlPath = self.controlPath,
         buildID = self.buildID,
-        statePath = self.statePath,
+        stateDirectory = self.stateDirectory,
         protocolVersion = 1,
     })
     self._started = true
@@ -244,14 +242,14 @@ function obj:status()
     if not self._runtime then
         return {
             started = false,
-            statePath = self.statePath,
+            stateDirectory = self.stateDirectory,
             helperPath = self.helperPath,
         }
     end
 
     local status = self._runtime:status()
     status.started = self._started
-    status.statePath = self.statePath
+    status.stateDirectory = self.stateDirectory
     status.helperPath = self.helperPath
     return status
 end

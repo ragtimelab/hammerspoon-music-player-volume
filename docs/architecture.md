@@ -2,19 +2,20 @@
 
 ## Component boundaries
 
-`MusicPlayerVolume.spoon` integrates with Hammerspoon and handles global shortcut events at runtime. Three Swift executables provide native integration.
+`MusicPlayerVolume.spoon` integrates with Hammerspoon and handles global shortcut events at runtime across supported desktop music players (Apple Music `com.apple.Music` and Spotify `com.spotify.client`, defined in `player/players.lua`). Three Swift executables provide native integration.
 
-- `music-player-control` controls the Spotify process by sending serial Apple events to its PID.
+- `music-player-control` stays alive while any supported player is running and sends serial Apple events targeting each player's validated PID (`pPlS` for playback state probing and `pVol` for 0–100 volume reads/writes).
 - `music-player-osd` presents the volume HUD and plays its feedback sound.
 - `music-player-volume-keys` captures the user's chosen shortcuts during configuration.
 
 ```text
 Configured shortcut (for example, F11/F12)
   → hs.hotkey pressed/repeat/released callback
-  → controller
-  → input FIFO and asynchronous adapter
-  → music-player-control (serial Apple events targeting the Spotify PID)
-  → Spotify sound volume
+  → player.runtime (app watcher + distributed notifications + resolver)
+  → player.controller (16-step FIFO + gesture target lock)
+  → player.transport (persistent JSON-Lines worker)
+  → music-player-control (serial Apple events targeting validated player PID)
+  → Apple Music / Spotify sound volume
 
 controller
   → OSD supervisor
@@ -22,13 +23,23 @@ controller
   → com.apple.OSDUIHelper
 ```
 
-The controller commits its volume state and requests a HUD update only after a confirmed Spotify write. The OSD supervisor handles HUD helper failures with bounded restarts while Spotify volume control continues independently.
+The controller commits its per-player volume state and requests a HUD update only after a confirmed player write. The OSD supervisor handles HUD helper failures with bounded restarts while player volume control continues independently.
+
+## Automatic target selection
+
+- `player/players.lua` is the single source of truth for supported players (`id`, `name`, `bundleID`, and distributed notification names).
+- Watchers (`hs.application.watcher` for launch/terminate/activate and `hs.distributednotifications` for `com.apple.Music.playerInfo`, `com.apple.iTunes.playerInfo`, and `com.spotify.client.PlaybackStateChanged`) start before taking the initial running-app snapshot. No periodic polling timer (`hs.timer.doEvery`) is used.
+- When only one supported player is running, `pressed` targets it directly without probing.
+- When multiple supported players are running, `pressed` sends a single read-only `probe` request (`pPlS`, 5-second Apple event timeout per target) so a stalled or unauthorized background player cannot block the active player:
+  1. Confirmed `playing` (`kPSP`) wins (ties broken by most recent playback notification / activation).
+  2. Otherwise, the most recently played or visited (activated) running player wins, falling back to the persisted `active-player` and registry order.
+- Once resolved on `pressed`, the target stays locked for all `repeated` callbacks of that gesture.
 
 ## HUD helper lifecycle
 
-- Start the application watcher before taking the initial process snapshot.
-- The helper's desired state is running only while a Spotify PID exists.
-- When Spotify exits, request a graceful shutdown through stdin EOF and terminate the helper if it is still running after 250 ms.
+- Start watchers before taking the initial process snapshot.
+- The helper's desired state is running while at least one supported player PID exists.
+- When all supported players exit, request a graceful shutdown through stdin EOF and terminate the helper if it is still running after 250 ms.
 - After helper crashes, retry with backoffs of 0.25, 1, and 4 seconds, then enter the fault state if the retries are exhausted.
 - `BUSY` conflicts use the same retry budget, and `READY` must arrive within 5 seconds.
 - Reset the failure count after 30 seconds of stable operation.
@@ -48,28 +59,14 @@ ERR <code> <message>
 
 If Lua and the helper use different protocol versions, the supervisor stops the helper and follows its restart policy.
 
-## Spotify control worker and state
+## Player control worker and state
 
-`music-player-control` handles `get`, `set`, and `write` over JSON Lines.
-It validates each request's `id`, `generation`, `pid`, and `operation`. Responses
-echo the `id` and `generation` and include `ok` with either `value` or
-`error` and `code`. Lua waits for a response before sending the next frame,
-because `hs.task:setInput` replaces input that has yet to be sent. The input FIFO
-holds up to 4096 entries and the receive buffer holds up to 64 KiB. Exceeding
-either limit produces an error.
+`music-player-control` handles `probe`, `get`, `set`, `write`, and `set_active` over JSON Lines.
+It validates each request's `id`, `generation`, and `operation`, verifies that `player` and `bundleID` match the allowed player registry, and checks `NSRunningApplication(processIdentifier:)` liveness, bundle identifier, and per-generation `launchDate` before sending any Apple event. Responses echo `id` and `generation` and include `ok` with `value`, `states`, or `error` and `code`. Lua waits for a response before sending the next frame, because `hs.task:setInput` replaces input that has yet to be sent. The input FIFO holds up to 4096 entries and the receive buffer holds up to 64 KiB.
 
-Each command has a 120-second Apple event timeout, and the parent process has a
-125-second response watchdog. Spotify may still complete the operation after a
-timeout, so the controller avoids resending the write. It blocks repeats from
-the failed press and reads the actual volume on the next fresh press. PID
-replacement or exit invalidates the generation, so a stale response cannot
-overwrite new state.
+Each `get`/`set` command has a 120-second Apple event timeout (125-second parent watchdog); read-only `probe` commands use a 5-second Apple event timeout (15-second parent watchdog). A player may still complete a timed-out write, so the controller avoids resending writes, blocks repeats from the failed press, and reads actual volume on the next fresh press. Exiting or replacing the targeted player's PID invalidates the controller generation so stale responses cannot commit state, while unrelated background player launches/exits do not interrupt an active gesture.
 
-The worker persists confirmed writes on a separate queue with a 250 ms debounce.
-A release-triggered save request, EOF, or SIGTERM flushes the last confirmed
-value. The worker creates files with `O_EXCL` and `O_NOFOLLOW` and mode `0600`
-and checks that `fsync`, `close`, and `rename` succeed. Hammerspoon input callbacks
-do not spawn a `chmod` process.
+The worker persists confirmed per-player segments (`segment-music`, `segment-spotify`) and `active-player` inside the state directory on a separate queue with a 250 ms debounce. A release-triggered `write`, EOF, or SIGTERM flushes all dirty state. Files are created with `O_EXCL`, `O_NOFOLLOW`, and mode `0600`, checking `fsync`, `close`, and `rename`.
 
 ## References
 

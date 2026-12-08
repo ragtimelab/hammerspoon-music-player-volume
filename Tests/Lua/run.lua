@@ -10,6 +10,7 @@ package.path = table.concat({
 }, ";")
 
 local suites = {
+    dofile(testsDirectory .. "/resolver_test.lua"),
     dofile(testsDirectory .. "/transport_test.lua"),
     dofile(testsDirectory .. "/controller_test.lua"),
     dofile(testsDirectory .. "/osd_supervisor_test.lua"),

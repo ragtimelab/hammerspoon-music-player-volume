@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 - 2026-12-08
+
+- Rename the project, Spoon (`MusicPlayerVolume.spoon`), CLI (`music-player-volume`), and native helpers from `SpotifyVolume` to `MusicPlayerVolume`.
+- Add automatic target detection across Apple Music (`com.apple.Music`) and Spotify (`com.spotify.client`) without polling: prefers the actively playing app, falls back to the most recently played or activated app, and locks the target across key repeats.
+- Keep `music-player-control` persistent while any supported player is running, add read-only `probe` playback state inspection with per-player error isolation, and store per-player volume segments (`segment-music`, `segment-spotify`) alongside `active-player`.
+- Show active target, running players, and per-player Automation/synchronization errors in `music-player-volume status`.
+
 ## 0.2.2
 
 - Publish the installation, contributor, changelog, and architecture documentation in English.

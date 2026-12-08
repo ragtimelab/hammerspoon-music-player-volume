@@ -56,6 +56,7 @@ return {
                     equal(scriptPathCalls, 1, "scriptPath call count")
                     equal(resourcePathCalls, 0, "resourcePath call count")
                     equal(spoon.helperPath, spoonDirectory .. "/bin/music-player-osd", "helper path")
+                    equal(spoon.controlPath, spoonDirectory .. "/bin/music-player-control", "control path")
                     equal(package.path, originalPackagePath, "shared module search path")
                     equal(#spoon._hotkeys, 0, "no registered hotkeys")
                     equal(pcall(function() spoon:start() end), false, "start requires chosen hotkeys")

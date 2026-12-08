@@ -1,121 +1,266 @@
 local Controller = {}
 Controller.__index = Controller
 local module = {}
+
 function module.clampSegment(v) return math.max(0, math.min(16, v)) end
 function module.segmentToVolume(v) return math.floor(module.clampSegment(v) * 100 / 16 + 0.5) end
 function module.volumeToSegment(v) return module.clampSegment(math.floor(v * 16 / 100 + 0.5)) end
 
-function module.new(o)
-    return setmetatable({spotify = o.spotify, store = o.store, osd = o.osd,
-        timerFactory = o.timerFactory, logger = o.logger,
-        currentSegment = module.clampSegment(math.floor((tonumber(o.store.read()) or 8) + 0.5)),
-        queue = {}, generation = 0, nextGesture = 0, synchronized = false,
-        failed = {}, processing = false}, Controller)
+local function sameTarget(a, b)
+    return a ~= nil and b ~= nil
+        and a.id == b.id
+        and a.pid == b.pid
+        and a.targetGeneration == b.targetGeneration
 end
+
+function module.new(o)
+    local initialSegments = {}
+    if o.store and o.store.read then
+        if o.playerIDs then
+            for _, id in ipairs(o.playerIDs) do
+                local v = tonumber(o.store.read(id))
+                if v then initialSegments[id] = module.clampSegment(math.floor(v + 0.5)) end
+            end
+        end
+    end
+    local activePlayer = o.initialActivePlayer
+    local initialSegment = (activePlayer and initialSegments[activePlayer])
+        or module.clampSegment(math.floor((tonumber(o.store and o.store.read and o.store.read(activePlayer)) or 8) + 0.5))
+    return setmetatable({
+        player = o.player,
+        store = o.store,
+        osd = o.osd,
+        timerFactory = o.timerFactory,
+        logger = o.logger,
+        segments = initialSegments,
+        currentSegment = initialSegment,
+        activePlayer = activePlayer,
+        activeTarget = nil,
+        synchronizedTarget = nil,
+        synchronized = false,
+        dirty = {},
+        queue = {},
+        gestureTargets = {},
+        generation = 0,
+        nextGesture = 0,
+        failed = {},
+        processing = false,
+    }, Controller)
+end
+
+function Controller:_hasDirty()
+    for _ in pairs(self.dirty) do return true end
+    return false
+end
+
 function Controller:_stopWriteTimer()
     if self.writeTimer then self.writeTimer:stop(); self.writeTimer = nil end
 end
+
 function Controller:_persist()
     self:_stopWriteTimer()
-    if not self.dirty then return end
-    local segment, generation = self.currentSegment, self.generation
-    self.store.write(segment, function(ok, err)
-        if generation ~= self.generation then return end
-        if ok then
-            if self.currentSegment == segment then self.dirty = false end
-        else self.lastError = err or "state-write-failed" end
-    end)
+    if not self:_hasDirty() then return end
+    local generation = self.generation
+    for playerID in pairs(self.dirty) do
+        local segment = self.segments[playerID]
+        if segment ~= nil then
+            self.store.write(playerID, segment, function(ok, err)
+                if generation ~= self.generation then return end
+                if ok then
+                    if self.segments[playerID] == segment then self.dirty[playerID] = nil end
+                else
+                    self.lastError = err or "state-write-failed"
+                end
+            end)
+        end
+    end
 end
+
 function Controller:_schedulePersist()
     self:_stopWriteTimer()
-    self.writeTimer = self.timerFactory(0.25, function() self.writeTimer = nil; self:_persist() end)
+    self.writeTimer = self.timerFactory(0.25, function()
+        self.writeTimer = nil
+        self:_persist()
+    end)
 end
+
 function Controller:_enqueue(event)
     if #self.queue >= 4096 then
-        self.lastError = "input-queue-overflow"; self.failed[event.gesture] = true
+        self.lastError = "input-queue-overflow"
+        self.failed[event.gesture] = true
         return false, self.lastError
     end
-    self.queue[#self.queue + 1] = event; self:_pump(); return true
+    self.queue[#self.queue + 1] = event
+    self:_pump()
+    return true
 end
+
 function Controller:pressed(delta)
-    if not self.spotify.isRunning() then return false, "spotify-not-running" end
-    self.nextGesture = self.nextGesture + 1; self.activeGesture = self.nextGesture
+    if not self.player.isRunning() then return false, "no-player-running" end
+    self.nextGesture = self.nextGesture + 1
+    self.activeGesture = self.nextGesture
     return self:_enqueue({kind = "press", delta = delta, gesture = self.activeGesture})
 end
+
 function Controller:repeated(delta)
     if not self.activeGesture then return false, "no-active-press" end
     return self:_enqueue({kind = "repeat", delta = delta, gesture = self.activeGesture})
 end
+
 function Controller:released()
-    local gesture = self.activeGesture; self.activeGesture = nil
+    local gesture = self.activeGesture
+    self.activeGesture = nil
     if gesture then return self:_enqueue({kind = "release", gesture = gesture}) end
 end
+
 function Controller:_pump()
     if self.processing then return end
     local event = table.remove(self.queue, 1)
     if not event then return end
     if event.kind == "release" then
-        self.failed[event.gesture] = nil; self:_persist(); self:_pump(); return
+        self.failed[event.gesture] = nil
+        self.gestureTargets[event.gesture] = nil
+        self:_persist()
+        self:_pump()
+        return
     end
     if self.failed[event.gesture] then self:_pump(); return end
     self.processing = true
     local generation = self.generation
-    local function finish(ok, segment, changed, err)
+
+    local function finish(ok, target, segment, changed, err)
         if generation ~= self.generation then return end
         self.processing = false
         if ok then
-            self.currentSegment = segment; self.synchronized = true
+            self.segments[target.id] = segment
+            self.currentSegment = segment
+            self.activePlayer = target.id
+            self.activeTarget = target
+            self.synchronizedTarget = target
+            self.synchronized = true
             self.lastError = nil
-            if changed then self.dirty = true; self:_schedulePersist() end
+            if changed then
+                self.dirty[target.id] = true
+                self:_schedulePersist()
+            end
             self.osd.show(segment)
         else
-            self.failed[event.gesture] = true; self.synchronized = false
-            self.lastError = err or "spotify-request-failed"
+            self.failed[event.gesture] = true
+            self.synchronized = false
+            self.synchronizedTarget = nil
+            self.lastError = err or "player-request-failed"
         end
         self:_pump()
     end
-    local function step(oldSegment, readVolume)
+
+    local function step(target, oldSegment, readVolume)
         if generation ~= self.generation then return end
         local nextSegment = module.clampSegment(oldSegment + event.delta)
         local targetVolume = module.segmentToVolume(nextSegment)
-        -- A fresh read can round to an endpoint before Spotify reaches it.
+        -- A fresh read can round to an endpoint before the player reaches it.
         if nextSegment == oldSegment and (readVolume == nil or readVolume == targetVolume) then
-            finish(true, nextSegment, false)
+            finish(true, target, nextSegment, false)
             return
         end
-        self.spotify.setVolume(targetVolume, function(ok, _, err)
-            finish(ok, nextSegment, true, err)
+        self.player.setVolume(target, targetVolume, function(ok, _, err)
+            finish(ok, target, nextSegment, true, err)
         end)
     end
+
     if event.kind == "press" then
-        self.spotify.getVolume(function(ok, volume, err)
+        self.player.resolveTarget(function(resolvedOK, target, resolveErr)
             if generation ~= self.generation then return end
-            if not ok or type(volume) ~= "number" or volume < 0 or volume > 100 then
-                finish(false, nil, false, err or "invalid-volume")
-            else step(module.volumeToSegment(volume), volume) end
+            if not resolvedOK or not target then
+                finish(false, nil, nil, false, resolveErr or "no-player-running")
+                return
+            end
+            self.gestureTargets[event.gesture] = target
+            self.activeTarget = target
+            self.activePlayer = target.id
+            self.player.getVolume(target, function(ok, volume, err)
+                if generation ~= self.generation then return end
+                if not ok or type(volume) ~= "number" or volume < 0 or volume > 100 then
+                    finish(false, target, nil, false, err or "invalid-volume")
+                else
+                    step(target, module.volumeToSegment(volume), volume)
+                end
+            end)
         end)
-    elseif self.synchronized then step(self.currentSegment)
-    else finish(false, nil, false, "not-synchronized") end
+    else
+        local target = self.gestureTargets[event.gesture]
+        if target and self.synchronized and sameTarget(self.synchronizedTarget, target) then
+            step(target, self.segments[target.id] or self.currentSegment)
+        else
+            finish(false, target, nil, false, "not-synchronized")
+        end
+    end
 end
-function Controller:synchronize()
-    if self.processing or #self.queue > 0 then return end
+
+function Controller:synchronize(target)
+    if self.processing or #self.queue > 0 or not target then return end
     local generation, gesture = self.generation, self.nextGesture
-    self.spotify.getVolume(function(ok, volume, err)
+    self.player.getVolume(target, function(ok, volume, err)
         if generation ~= self.generation or gesture ~= self.nextGesture then return end
         if ok and type(volume) == "number" and volume >= 0 and volume <= 100 then
-            self.currentSegment = module.volumeToSegment(volume); self.synchronized = true
+            local segment = module.volumeToSegment(volume)
+            self.segments[target.id] = segment
+            self.currentSegment = segment
+            self.activePlayer = target.id
+            self.activeTarget = target
+            self.synchronizedTarget = target
+            self.synchronized = true
             self.lastError = nil
-        else self.lastError = err end
+        else
+            self.lastError = err
+        end
     end)
 end
-function Controller:spotifyStopped()
-    self:_persist(); self.generation = self.generation + 1
-    self.queue = {}; self.failed = {}; self.activeGesture = nil
-    self.processing = false; self.synchronized = false
+
+function Controller:_targetsPlayer(playerID)
+    if self.activeTarget and self.activeTarget.id == playerID then return true end
+    if self.synchronizedTarget and self.synchronizedTarget.id == playerID then return true end
+    for _, target in pairs(self.gestureTargets) do
+        if target.id == playerID then return true end
+    end
+    return false
 end
-function Controller:shutdown() self:spotifyStopped() end
+
+function Controller:playerStopped(playerID)
+    if playerID ~= nil and not self:_targetsPlayer(playerID) then
+        return false
+    end
+    self:_persist()
+    self.generation = self.generation + 1
+    self.queue = {}
+    self.failed = {}
+    self.gestureTargets = {}
+    self.activeGesture = nil
+    self.processing = false
+    self.synchronized = false
+    self.synchronizedTarget = nil
+    if playerID == nil or (self.activeTarget and self.activeTarget.id == playerID) then
+        self.activeTarget = nil
+    end
+    return true
+end
+
+function Controller:shutdown()
+    self:playerStopped(nil)
+end
+
 function Controller:status()
-    return {segment = self.currentSegment, persistencePending = self.writeTimer ~= nil or self.dirty == true,
-        synchronized = self.synchronized, queued = #self.queue, processing = self.processing, lastError = self.lastError}
+    local segmentsCopy = {}
+    for k, v in pairs(self.segments) do segmentsCopy[k] = v end
+    return {
+        segment = self.currentSegment,
+        segments = segmentsCopy,
+        activePlayer = self.activePlayer,
+        persistencePending = self.writeTimer ~= nil or self:_hasDirty(),
+        synchronized = self.synchronized,
+        queued = #self.queue,
+        processing = self.processing,
+        lastError = self.lastError,
+    }
 end
+
 return module

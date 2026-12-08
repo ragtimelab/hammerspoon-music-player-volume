@@ -24,12 +24,35 @@ func check(_ condition: Bool, _ message: String) {
     guard condition else { print("FAIL \(message)"); exit(1) }
     checks += 1
 }
+
+// Allowed player registry and bundle validation
+try validatePlayer("music", bundleID: "com.apple.Music")
+try validatePlayer("spotify", bundleID: "com.spotify.client")
+checks += 2
+do { try validatePlayer("unknown"); check(false, "unknown player accepted") }
+catch { check(true, "unknown player rejected") }
+do { try validatePlayer("music", bundleID: "com.spotify.client"); check(false, "mismatched bundle accepted") }
+catch { check(true, "mismatched bundle rejected") }
+do { try validatePlayer("../escape"); check(false, "path traversal player accepted") }
+catch { check(true, "path traversal player rejected") }
+
 for segment in 0...16 {
     try persistSegment(segment, path: path)
     check(try String(contentsOfFile: path, encoding: .utf8) == String(segment), "roundtrip \(segment)")
     let attributes = try FileManager.default.attributesOfItem(atPath: path)
     check((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600, "permissions")
 }
+
+// Per-player segment and active-player persistence
+try persistSegment(12, player: "music", stateDirectory: root.path)
+try persistSegment(5, player: "spotify", stateDirectory: root.path)
+try persistActivePlayer("music", stateDirectory: root.path)
+check(try String(contentsOfFile: segmentStatePath(player: "music", stateDirectory: root.path), encoding: .utf8) == "12", "music segment")
+check(try String(contentsOfFile: segmentStatePath(player: "spotify", stateDirectory: root.path), encoding: .utf8) == "5", "spotify segment")
+check(try String(contentsOfFile: activePlayerStatePath(stateDirectory: root.path), encoding: .utf8) == "music", "active player")
+do { try persistActivePlayer("../evil", stateDirectory: root.path); check(false, "invalid active player accepted") }
+catch { check(try String(contentsOfFile: activePlayerStatePath(stateDirectory: root.path), encoding: .utf8) == "music", "invalid active player preserves state") }
+
 do { try persistSegment(17, path: path); check(false, "invalid segment accepted") }
 catch { check(try String(contentsOfFile: path, encoding: .utf8) == "16", "invalid preserves state") }
 let temporary = path + ".tmp." + String(getpid())

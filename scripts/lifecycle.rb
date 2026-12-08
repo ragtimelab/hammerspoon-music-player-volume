@@ -138,8 +138,9 @@ class Lifecycle
       raise "Invalid release manifest" unless match && (match[2].split("/") & %w[. ..]).empty? && !entries.key?(match[2])
       entries[match[2]] = match[1]
     end
-    expected = %w[BUILD-INFO.json init.lua player/controller.lua player/osd_supervisor.lua
-                  player/runtime.lua player/transport.lua bin/music-player-osd bin/music-player-control bin/music-player-volume-keys]
+    expected = %w[BUILD-INFO.json init.lua player/players.lua player/resolver.lua player/controller.lua
+                  player/osd_supervisor.lua player/runtime.lua player/transport.lua
+                  bin/music-player-osd bin/music-player-control bin/music-player-volume-keys]
     raise "Unexpected release manifest" unless entries.keys.sort == expected.sort
     directories = [destination, File.join(destination, "player"), File.join(destination, "bin")]
     directories.each do |directory|
@@ -386,19 +387,44 @@ class Lifecycle
     return puts "#{id}: installed, inactive. Run configure to activate." unless
       runtime && runtime["buildID"] == id && live_process?(runtime["hammerspoonPID"], "Hammerspoon")
     return puts "#{id}: #{runtime["configurationError"]}" if runtime["configurationError"]
-    unless runtime.dig("spotify", "running")
-      puts "#{id}: active, waiting for Spotify."
+    players = runtime["players"]
+    any_running = runtime["anyRunning"]
+    if any_running.nil? && players.is_a?(Hash)
+      any_running = players.values.any? { |entry| entry.is_a?(Hash) && entry["running"] }
+    end
+    unless any_running
+      puts "#{id}: active, waiting for a supported music player (Music or Spotify)."
       return
     end
     parent = runtime["hammerspoonPID"]
     control = runtime.fetch("control")
+    active_id = runtime["activePlayer"]
+    active_info = players.is_a?(Hash) && active_id ? players[active_id] : nil
+    active_label = active_info.is_a?(Hash) && active_info["name"] ? active_info["name"] : (active_id || "player")
+    running_labels = if players.is_a?(Hash)
+      players.values.select { |entry| entry.is_a?(Hash) && entry["running"] }.map do |entry|
+        label = entry["name"] || entry["bundleID"]
+        entry["state"] ? "#{label} (#{entry['state']})" : label
+      end
+    else
+      []
+    end
     if runtime.dig("volume", "synchronized") && control["ready"] &&
        live_process?(control["pid"], "music-player-control", parent, File.join(target, "bin", "music-player-control"))
-      puts "#{id}: active. Spotify volume control ready."
+      summary = "#{id}: active. Volume control ready (target: #{active_label}"
+      summary += "; running: #{running_labels.join(', ')}" unless running_labels.empty?
+      summary += ")."
+      puts summary
     else
-      puts "#{id}: active. Spotify synchronization pending or failed."
+      puts "#{id}: active. Player synchronization pending or failed (target: #{active_label})."
       message = control["lastError"] || runtime.dig("volume", "lastError")
-      puts "Spotify Automation or worker error: #{message}" if message
+      puts "Player Automation or worker error: #{message}" if message
+    end
+    if players.is_a?(Hash)
+      players.each_value do |entry|
+        next unless entry.is_a?(Hash) && entry["running"] && entry["lastError"]
+        puts "  #{entry['name'] || entry['bundleID']}: #{entry['lastError']}"
+      end
     end
   end
 
@@ -431,7 +457,10 @@ class Lifecycle
     atomic(@init, original.sub(MANAGED, ""), File.stat(@init).mode & 0o777) if original&.include?(MANAGED)
     switch_link(nil) if current
     if args == ["--purge-state"]
-      [@keys, @status, File.join(@state, "segment")].each { |path| File.unlink(path) if entry?(path) }
+      [@keys, @status, File.join(@state, "segment"), File.join(@state, "segment-music"),
+       File.join(@state, "segment-spotify"), File.join(@state, "active-player")].each do |path|
+        File.unlink(path) if entry?(path)
+      end
     end
     puts "MusicPlayerVolume files detached. Reload Config in Hammerspoon. Verified releases retained."
   end

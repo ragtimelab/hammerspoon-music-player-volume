@@ -47,7 +47,7 @@ printf 'public let buildVersion = "%s"\npublic let buildIdentity = "%s"\n' "$ver
 output="$stage/output"
 bundle="$output/MusicPlayerVolume.spoon"
 mkdir -p "$bundle/bin" "$bundle/player"
-for source_file in init.lua player/controller.lua player/osd_supervisor.lua player/runtime.lua player/transport.lua; do
+for source_file in init.lua player/players.lua player/resolver.lua player/controller.lua player/osd_supervisor.lua player/runtime.lua player/transport.lua; do
     input="Spoons/MusicPlayerVolume.spoon/$source_file"
     [[ -f "$input" && ! -L "$input" ]] || exit 1
     cp "$input" "$bundle/$source_file"
