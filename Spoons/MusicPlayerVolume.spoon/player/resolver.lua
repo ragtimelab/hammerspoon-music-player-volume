@@ -175,6 +175,8 @@ function Resolver:selectFromProbe(probeResults)
             return self:_comparePreferred(a, b)
         end)
         local winner = playing[1]
+        self.seq = self.seq + 1
+        self.lastPlayingSeq[winner.id] = self.seq
         self.lastActivePlayer = winner.id
         return winner
     end

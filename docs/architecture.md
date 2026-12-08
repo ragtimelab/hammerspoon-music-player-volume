@@ -27,7 +27,7 @@ The controller commits its per-player volume state and requests a HUD update onl
 
 ## Automatic target selection
 
-- `player/players.lua` is the single source of truth for supported players (`id`, `name`, `bundleID`, and distributed notification names).
+- Supported players are defined in `player/players.lua` (Lua runtime metadata and distributed notification names) and enforced by the compiled allowlist in `Sources/MusicPlayerControlCore/StateStore.swift` (`allowedPlayers`).
 - Watchers (`hs.application.watcher` for launch/terminate/activate and `hs.distributednotifications` for `com.apple.Music.playerInfo`, `com.apple.iTunes.playerInfo`, and `com.spotify.client.PlaybackStateChanged`) start before taking the initial running-app snapshot. No periodic polling timer (`hs.timer.doEvery`) is used.
 - When only one supported player is running, `pressed` targets it directly without probing.
 - When multiple supported players are running, `pressed` sends a single read-only `probe` request (`pPlS`, 5-second Apple event timeout per target) so a stalled or unauthorized background player cannot block the active player:
@@ -64,9 +64,9 @@ If Lua and the helper use different protocol versions, the supervisor stops the 
 `music-player-control` handles `probe`, `get`, `set`, `write`, and `set_active` over JSON Lines.
 It validates each request's `id`, `generation`, and `operation`, verifies that `player` and `bundleID` match the allowed player registry, and checks `NSRunningApplication(processIdentifier:)` liveness, bundle identifier, and per-generation `launchDate` before sending any Apple event. Responses echo `id` and `generation` and include `ok` with `value`, `states`, or `error` and `code`. Lua waits for a response before sending the next frame, because `hs.task:setInput` replaces input that has yet to be sent. The input FIFO holds up to 4096 entries and the receive buffer holds up to 64 KiB.
 
-Each `get`/`set` command has a 120-second Apple event timeout (125-second parent watchdog); read-only `probe` commands use a 5-second Apple event timeout (15-second parent watchdog). A player may still complete a timed-out write, so the controller avoids resending writes, blocks repeats from the failed press, and reads actual volume on the next fresh press. Exiting or replacing the targeted player's PID invalidates the controller generation so stale responses cannot commit state, while unrelated background player launches/exits do not interrupt an active gesture.
+Each `get`/`set` command has a 120-second Apple event timeout (125-second parent watchdog); read-only `probe` commands use a 5-second Apple event timeout per target with a parent watchdog scaled to the target count (`max(15, targets * 5 + 5)` seconds). A player may still complete a timed-out write, so the controller avoids resending writes, blocks repeats from the failed press, and reads actual volume on the next fresh press. Exiting or replacing the targeted player's PID invalidates the controller generation so stale responses cannot commit state, while unrelated background player launches/exits do not interrupt an active gesture or enqueue a blocking `probe` during a hold.
 
-The worker persists confirmed per-player segments (`segment-music`, `segment-spotify`) and `active-player` inside the state directory on a separate queue with a 250 ms debounce. A release-triggered `write`, EOF, or SIGTERM flushes all dirty state. Files are created with `O_EXCL`, `O_NOFOLLOW`, and mode `0600`, checking `fsync`, `close`, and `rename`.
+The worker persists confirmed per-player segments (`segment-music`, `segment-spotify`) and `active-player` inside the state directory on a separate queue with a 250 ms debounce and deduplication for unchanged `active-player` updates. A release-triggered `write` flushes pending segments without clobbering a newer `active-player`; EOF or SIGTERM flushes all dirty state. Files are created with `O_EXCL`, `O_NOFOLLOW`, and mode `0600`, checking `fsync`, `close`, and `rename`.
 
 ## References
 

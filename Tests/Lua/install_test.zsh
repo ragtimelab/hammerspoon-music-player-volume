@@ -82,6 +82,83 @@ run uninstall
 cmp "$test_root/original.lua" "$test_root/config/init.lua"
 run install --files-only
 mkdir -p "$HMPV_INSTALL_ROOT/state"
+
+# Multi-player status output branches (waiting, ready, partial player error, sync failure).
+/usr/bin/ruby - "$manager" "$active" <<'RUBY'
+require ARGV.fetch(0)
+require "stringio"
+
+active_bundle = ARGV.fetch(1)
+build_id = File.basename(File.dirname(active_bundle))
+state_dir = File.join(ENV.fetch("HMPV_INSTALL_ROOT"), "state")
+runtime_path = File.join(state_dir, "runtime.json")
+
+class StatusTestLifecycle < Lifecycle
+  def live_process?(pid, name, _parent = nil, _path = nil)
+    (pid == 4000 && name == "Hammerspoon") || (pid == 4001 && name == "music-player-control")
+  end
+end
+
+def capture_status(runtime_path, payload)
+  File.write(runtime_path, JSON.generate(payload))
+  out = StringIO.new
+  previous = $stdout
+  $stdout = out
+  begin
+    StatusTestLifecycle.new.run("status", [])
+  ensure
+    $stdout = previous
+  end
+  out.string
+end
+
+base = {
+  "buildID" => build_id,
+  "hammerspoonPID" => 4000,
+  "started" => true,
+  "control" => {"ready" => true, "pid" => 4001},
+  "volume" => {"synchronized" => true},
+}
+
+waiting = capture_status(runtime_path, base.merge("anyRunning" => false, "players" => {}))
+raise "Waiting status mismatch: #{waiting}" unless waiting.include?("waiting for a supported music player (Music or Spotify)")
+
+ready = capture_status(runtime_path, base.merge(
+  "anyRunning" => true,
+  "activePlayer" => "music",
+  "players" => {
+    "music" => {"name" => "Music", "running" => true, "state" => "playing"},
+    "spotify" => {"name" => "Spotify", "running" => true, "state" => "paused"},
+  }
+))
+raise "Ready status mismatch: #{ready}" unless
+  ready.include?("Volume control ready (target: Music; running: Music (playing), Spotify (paused)).")
+
+partial_err = capture_status(runtime_path, base.merge(
+  "anyRunning" => true,
+  "activePlayer" => "music",
+  "players" => {
+    "music" => {"name" => "Music", "running" => true, "state" => "playing"},
+    "spotify" => {"name" => "Spotify", "running" => true, "lastError" => "not-authorized"},
+  }
+))
+raise "Partial error status mismatch: #{partial_err}" unless
+  partial_err.include?("Volume control ready (target: Music") &&
+  partial_err.include?("  Spotify: not-authorized")
+
+sync_fail = capture_status(runtime_path, base.merge(
+  "anyRunning" => true,
+  "activePlayer" => "spotify",
+  "volume" => {"synchronized" => false, "lastError" => "apple-event-error"},
+  "players" => {
+    "spotify" => {"name" => "Spotify", "running" => true, "lastError" => "apple-event-error"},
+  }
+))
+raise "Sync failure status mismatch: #{sync_fail}" unless
+  sync_fail.include?("Player synchronization pending or failed (target: Spotify).") &&
+  sync_fail.include?("Player Automation or worker error: apple-event-error")
+RUBY
+
 printf '10' > "$HMPV_INSTALL_ROOT/state/segment-music"
 printf '6' > "$HMPV_INSTALL_ROOT/state/segment-spotify"
 printf 'music' > "$HMPV_INSTALL_ROOT/state/active-player"

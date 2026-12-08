@@ -188,13 +188,15 @@ function T:request(payload, callback)
         id = self.nextID,
         operation = payload.operation,
         player = payload.player,
+        activePlayer = payload.activePlayer,
         bundleID = payload.bundleID,
         pid = payload.pid,
         targetGeneration = payload.targetGeneration,
         targets = payload.targets,
         value = payload.value,
     }
-    local timeout = payload.timeout or (payload.operation == "probe" and 15 or 125)
+    local probeTimeout = math.max(15, (#(payload.targets or {}) * 5) + 5)
+    local timeout = payload.timeout or (payload.operation == "probe" and probeTimeout or 125)
     self.queue[#self.queue + 1] = {
         id = self.nextID,
         frame = frame,

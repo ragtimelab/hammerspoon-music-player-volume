@@ -249,6 +249,49 @@ return {
             end,
         },
         {
+            name = "previous synchronized player exiting during a switched gesture does not abort new gesture",
+            run = function()
+                local x = context()
+                x.resolved = "spotify"
+                x.c:pressed(1)
+                x.c:released()
+                x:drain()
+                eq(x.c:status().activePlayer, "spotify")
+                eq(x.c:status().synchronized, true)
+
+                -- Switch to music; while music getVolume is in flight, spotify exits.
+                x.resolved = "music"
+                x.c:pressed(1)
+                eq(x.c:playerStopped("spotify"), false)
+                x:drain()
+                x.c:released()
+                eq(x.volumes.music, 31)
+                eq(x.c:status().activePlayer, "music")
+                eq(x.c:status().synchronized, true)
+                eq(x.shows[#x.shows], 5)
+            end,
+        },
+        {
+            name = "previous active player exiting during async resolveTarget does not abort probe",
+            run = function()
+                local x = context()
+                x.resolved = "spotify"
+                x.c:pressed(1)
+                x.c:released()
+                x:drain()
+
+                x.asyncResolve = true
+                x.resolved = "music"
+                x.c:pressed(1)
+                -- Resolve is still in flight; old active player spotify exits.
+                eq(x.c:playerStopped("spotify"), false)
+                x:drain()
+                x.c:released()
+                eq(x.volumes.music, 31)
+                eq(x.c:status().activePlayer, "music")
+            end,
+        },
+        {
             name = "startup read cannot overwrite a later gesture",
             run = function()
                 local x = context()

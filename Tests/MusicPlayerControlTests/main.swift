@@ -64,4 +64,28 @@ let directory = root.appendingPathComponent("directory").path
 try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: false)
 do { try persistSegment(3, path: directory); check(false, "rename failure ignored") }
 catch { check(!FileManager.default.fileExists(atPath: directory + ".tmp." + String(getpid())), "failed rename cleans temporary") }
+
+// PendingState coordinator: write preserves active-player and set_active deduplicates
+let stateDir = root.appendingPathComponent("pending-state")
+try FileManager.default.createDirectory(at: stateDir, withIntermediateDirectories: false)
+var pending = PendingState()
+try pending.recordSet(player: "spotify", segment: 6)
+try pending.recordSet(player: "music", segment: 11)
+// Flushing older player's segment via write must not clobber active-player ("music").
+try pending.recordWrite(player: "spotify", segment: 6)
+try pending.flush(stateDirectory: stateDir.path)
+check(try String(contentsOfFile: segmentStatePath(player: "spotify", stateDirectory: stateDir.path), encoding: .utf8) == "6", "pending spotify segment")
+check(try String(contentsOfFile: segmentStatePath(player: "music", stateDirectory: stateDir.path), encoding: .utf8) == "11", "pending music segment")
+check(try String(contentsOfFile: activePlayerStatePath(stateDirectory: stateDir.path), encoding: .utf8) == "music", "write preserves latest active player")
+// Redundant set_active for already-persisted active player is a no-op.
+check(try pending.recordActive("music") == false, "duplicate set_active skipped")
+check(try pending.recordActive("spotify") == true, "changed set_active scheduled")
+try pending.flush(stateDirectory: stateDir.path)
+check(try String(contentsOfFile: activePlayerStatePath(stateDirectory: stateDir.path), encoding: .utf8) == "spotify", "changed active player persisted")
+check(try pending.recordActive("spotify") == false, "post-flush duplicate set_active skipped")
+// Explicit activePlayer on write updates active-player when requested.
+try pending.recordWrite(player: "music", segment: 14, activePlayer: "music")
+try pending.flush(stateDirectory: stateDir.path)
+check(try String(contentsOfFile: activePlayerStatePath(stateDirectory: stateDir.path), encoding: .utf8) == "music", "explicit activePlayer on write persisted")
+
 print("RESULT state-store passed=\(checks) failed=0")

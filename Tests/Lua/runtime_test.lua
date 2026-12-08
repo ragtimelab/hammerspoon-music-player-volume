@@ -171,6 +171,11 @@ local function makeContext(initialApps)
         end,
         request = function(_, payload, cb)
             context.transportRequests[#context.transportRequests + 1] = payload
+            if context.deferRequests then
+                context.deferred = context.deferred or {}
+                context.deferred[#context.deferred + 1] = {payload = payload, cb = cb}
+                return
+            end
             if payload.operation == "probe" then
                 cb(true, context.probeResponse or {
                     {player = "music", pid = 200, ok = true, state = "paused"},
@@ -315,6 +320,57 @@ return {
                 equal(context.runtime:status().players.spotify.pid, 200, "replacement PID")
                 equal(context.runtime:status().helper.desiredRunning, true, "helper desired state")
                 equal(#context.tasks, 1, "helper was not duplicated")
+            end,
+        },
+        {
+            name = "background player launch during active hold does not queue blocking probe",
+            run = function()
+                local context = makeContext({["com.spotify.client"] = 100})
+                context.transportRequests = {}
+                context.deferRequests = true
+                context.runtime:pressed(1)
+                equal(#context.transportRequests, 1, "initial getVolume request")
+                equal(context.transportRequests[1].operation, "get", "get request in flight")
+
+                -- Launch Apple Music while Spotify gesture is in flight.
+                local musicApp = makeApplication("com.apple.Music", 200)
+                context.applications["com.apple.Music"] = musicApp
+                context.watcher:emit(context.hs.application.watcher.launched, musicApp)
+                for _, req in ipairs(context.transportRequests) do
+                    assert(req.operation ~= "probe", "probe must not be queued during active gesture")
+                end
+            end,
+        },
+        {
+            name = "duplicate activation and dual Music notifications deduplicate set_active",
+            run = function()
+                local context = makeContext({
+                    ["com.spotify.client"] = 100,
+                    ["com.apple.Music"] = 200,
+                })
+                context.transportRequests = {}
+                local musicApp = context.applications["com.apple.Music"]
+                local spotifyApp = context.applications["com.spotify.client"]
+                context.watcher:emit(context.hs.application.watcher.activated, musicApp)
+                context.watcher:emit(context.hs.application.watcher.activated, musicApp)
+                context.notificationWatchers["com.apple.Music.playerInfo"]:emit({["Player State"] = "Playing"})
+                context.notificationWatchers["com.apple.iTunes.playerInfo"]:emit({["Player State"] = "Playing"})
+                local activeWrites = {}
+                for _, req in ipairs(context.transportRequests) do
+                    if req.operation == "set_active" then activeWrites[#activeWrites + 1] = req.player end
+                end
+                equal(#activeWrites, 1, "deduplicated set_active count for music")
+                equal(activeWrites[1], "music", "music set_active sent once")
+
+                -- Switching to Spotify sends one new set_active.
+                context.watcher:emit(context.hs.application.watcher.activated, spotifyApp)
+                context.notificationWatchers["com.spotify.client.PlaybackStateChanged"]:emit({["Player State"] = "Playing"})
+                activeWrites = {}
+                for _, req in ipairs(context.transportRequests) do
+                    if req.operation == "set_active" then activeWrites[#activeWrites + 1] = req.player end
+                end
+                equal(#activeWrites, 2, "set_active sent once after switch to spotify")
+                equal(activeWrites[2], "spotify", "spotify set_active sent")
             end,
         },
         {

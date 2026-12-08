@@ -70,3 +70,59 @@ public func persistActivePlayer(_ player: String, stateDirectory: String) throws
     try validatePlayer(player)
     try persistAtomically(player, path: activePlayerStatePath(stateDirectory: stateDirectory))
 }
+
+/// Tracks pending segment and active-player writes so `write` flushes never
+/// overwrite `active-player` with an older player and redundant `set_active`
+/// requests skip unnecessary disk fsyncs.
+public struct PendingState {
+    public private(set) var dirtySegments: [String: Int] = [:]
+    public private(set) var dirtyActivePlayer: String?
+    public private(set) var lastPersistedActivePlayer: String?
+
+    public init() {}
+
+    public mutating func recordSet(player: String, segment: Int) throws {
+        try validatePlayer(player)
+        guard (0...16).contains(segment) else {
+            throw stateError("invalid-segment", code: 64)
+        }
+        dirtySegments[player] = segment
+        dirtyActivePlayer = player
+    }
+
+    public mutating func recordWrite(player: String, segment: Int, activePlayer: String? = nil) throws {
+        try validatePlayer(player)
+        guard (0...16).contains(segment) else {
+            throw stateError("invalid-segment", code: 64)
+        }
+        if let activePlayer {
+            try validatePlayer(activePlayer)
+            dirtyActivePlayer = activePlayer
+        }
+        dirtySegments[player] = segment
+    }
+
+    /// Returns true when a debounced flush should be scheduled.
+    public mutating func recordActive(_ player: String) throws -> Bool {
+        try validatePlayer(player)
+        if dirtyActivePlayer == nil && lastPersistedActivePlayer == player {
+            return false
+        }
+        dirtyActivePlayer = player
+        return true
+    }
+
+    public mutating func flush(stateDirectory: String) throws {
+        for player in dirtySegments.keys.sorted() {
+            if let segment = dirtySegments[player] {
+                try persistSegment(segment, player: player, stateDirectory: stateDirectory)
+                dirtySegments.removeValue(forKey: player)
+            }
+        }
+        if let active = dirtyActivePlayer {
+            try persistActivePlayer(active, stateDirectory: stateDirectory)
+            lastPersistedActivePlayer = active
+            dirtyActivePlayer = nil
+        }
+    }
+}

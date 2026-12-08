@@ -457,8 +457,14 @@ class Lifecycle
     atomic(@init, original.sub(MANAGED, ""), File.stat(@init).mode & 0o777) if original&.include?(MANAGED)
     switch_link(nil) if current
     if args == ["--purge-state"]
-      [@keys, @status, File.join(@state, "segment"), File.join(@state, "segment-music"),
-       File.join(@state, "segment-spotify"), File.join(@state, "active-player")].each do |path|
+      state_files = [@keys, @status, File.join(@state, "active-player")]
+      if File.directory?(@state)
+        Dir.children(@state).each do |name|
+          next unless /\Asegment(?:-[a-z0-9_-]+)?\z/.match?(name)
+          state_files << File.join(@state, name)
+        end
+      end
+      state_files.uniq.each do |path|
         File.unlink(path) if entry?(path)
       end
     end

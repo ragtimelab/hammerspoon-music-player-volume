@@ -36,6 +36,8 @@ function module.new(o)
         currentSegment = initialSegment,
         activePlayer = activePlayer,
         activeTarget = nil,
+        inFlightTarget = nil,
+        syncingTarget = nil,
         synchronizedTarget = nil,
         synchronized = false,
         dirty = {},
@@ -57,11 +59,24 @@ function Controller:_stopWriteTimer()
     if self.writeTimer then self.writeTimer:stop(); self.writeTimer = nil end
 end
 
-function Controller:_persist()
-    self:_stopWriteTimer()
-    if not self:_hasDirty() then return end
+function Controller:_persist(onlyPlayerID)
+    if not self:_hasDirty() then
+        self:_stopWriteTimer()
+        return
+    end
+    local targets = {}
+    if onlyPlayerID ~= nil then
+        if not self.dirty[onlyPlayerID] then return end
+        targets[1] = onlyPlayerID
+    else
+        self:_stopWriteTimer()
+        for playerID in pairs(self.dirty) do
+            targets[#targets + 1] = playerID
+        end
+        table.sort(targets)
+    end
     local generation = self.generation
-    for playerID in pairs(self.dirty) do
+    for _, playerID in ipairs(targets) do
         local segment = self.segments[playerID]
         if segment ~= nil then
             self.store.write(playerID, segment, function(ok, err)
@@ -131,6 +146,7 @@ function Controller:_pump()
     local function finish(ok, target, segment, changed, err)
         if generation ~= self.generation then return end
         self.processing = false
+        self.inFlightTarget = nil
         if ok then
             self.segments[target.id] = segment
             self.currentSegment = segment
@@ -174,6 +190,7 @@ function Controller:_pump()
                 finish(false, nil, nil, false, resolveErr or "no-player-running")
                 return
             end
+            self.inFlightTarget = target
             self.gestureTargets[event.gesture] = target
             self.activeTarget = target
             self.activePlayer = target.id
@@ -189,6 +206,7 @@ function Controller:_pump()
     else
         local target = self.gestureTargets[event.gesture]
         if target and self.synchronized and sameTarget(self.synchronizedTarget, target) then
+            self.inFlightTarget = target
             step(target, self.segments[target.id] or self.currentSegment)
         else
             finish(false, target, nil, false, "not-synchronized")
@@ -199,7 +217,10 @@ end
 function Controller:synchronize(target)
     if self.processing or #self.queue > 0 or not target then return end
     local generation, gesture = self.generation, self.nextGesture
+    self.syncingTarget = target
     self.player.getVolume(target, function(ok, volume, err)
+        if self.syncingTarget ~= target then return end
+        self.syncingTarget = nil
         if generation ~= self.generation or gesture ~= self.nextGesture then return end
         if ok and type(volume) == "number" and volume >= 0 and volume <= 100 then
             local segment = module.volumeToSegment(volume)
@@ -216,9 +237,8 @@ function Controller:synchronize(target)
     end)
 end
 
-function Controller:_targetsPlayer(playerID)
-    if self.activeTarget and self.activeTarget.id == playerID then return true end
-    if self.synchronizedTarget and self.synchronizedTarget.id == playerID then return true end
+function Controller:_targetsGesture(playerID)
+    if self.inFlightTarget and self.inFlightTarget.id == playerID then return true end
     for _, target in pairs(self.gestureTargets) do
         if target.id == playerID then return true end
     end
@@ -226,8 +246,23 @@ function Controller:_targetsPlayer(playerID)
 end
 
 function Controller:playerStopped(playerID)
-    if playerID ~= nil and not self:_targetsPlayer(playerID) then
-        return false
+    if playerID ~= nil then
+        if self.synchronizedTarget and self.synchronizedTarget.id == playerID then
+            self.synchronized = false
+            self.synchronizedTarget = nil
+        end
+        if self.syncingTarget and self.syncingTarget.id == playerID then
+            self.syncingTarget = nil
+        end
+        if not self:_targetsGesture(playerID) then
+            if self.activeTarget and self.activeTarget.id == playerID then
+                self.activeTarget = nil
+            end
+            if self.dirty[playerID] then
+                self:_persist(playerID)
+            end
+            return false
+        end
     end
     self:_persist()
     self.generation = self.generation + 1
@@ -236,11 +271,11 @@ function Controller:playerStopped(playerID)
     self.gestureTargets = {}
     self.activeGesture = nil
     self.processing = false
+    self.inFlightTarget = nil
+    self.syncingTarget = nil
     self.synchronized = false
     self.synchronizedTarget = nil
-    if playerID == nil or (self.activeTarget and self.activeTarget.id == playerID) then
-        self.activeTarget = nil
-    end
+    self.activeTarget = nil
     return true
 end
 

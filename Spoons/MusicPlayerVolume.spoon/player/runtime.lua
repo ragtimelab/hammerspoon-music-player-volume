@@ -28,6 +28,7 @@ function module.start(o)
         logger = o.logger or hs.logger.new("music-player-volume", "warning"),
         buildID = o.buildID or "development",
         shuttingDown = false,
+        lastSentActivePlayer = nil,
         notificationWatchers = {},
     }, Runtime)
     self.injectedPlayer = o.player ~= nil
@@ -89,7 +90,10 @@ function module.start(o)
                 value = volume,
             }, function(ok, value, err)
                 self.resolver:recordError(target.id, ok and nil or err)
-                if ok then self.resolver:recordActive(target.id) end
+                if ok then
+                    self.resolver:recordActive(target.id)
+                    self.lastSentActivePlayer = target.id
+                end
                 callback(ok, value, err)
             end)
         end,
@@ -126,6 +130,7 @@ function module.start(o)
     })
 
     self.transport.onReady = function()
+        self.lastSentActivePlayer = nil
         if not self.shuttingDown then self:_synchronizeActive() end
     end
 
@@ -139,9 +144,7 @@ function module.start(o)
             self:_reconcilePlayers()
         elseif kind == hs.application.watcher.activated then
             self.resolver:recordActivation(def.id)
-            if self.transport.ready then
-                self.transport:request({operation = "set_active", player = def.id}, function() end)
-            end
+            self:_notifyActive(def.id)
         end
     end)
     self.watcher:start()
@@ -152,8 +155,8 @@ function module.start(o)
                 local watcher = hs.distributednotifications.new(function(_, _, userInfo)
                     if self.shuttingDown then return end
                     local promoted = self.resolver:recordPlaybackNotification(def.id, userInfo)
-                    if promoted and self.transport.ready then
-                        self.transport:request({operation = "set_active", player = def.id}, function() end)
+                    if promoted then
+                        self:_notifyActive(def.id)
                     end
                 end, notificationName)
                 if watcher and watcher.start then watcher:start() end
@@ -164,6 +167,17 @@ function module.start(o)
 
     self:_reconcilePlayers()
     return self
+end
+
+function Runtime:_notifyActive(playerID)
+    if not playerID or not self.transport.ready then return end
+    if self.lastSentActivePlayer == playerID then return end
+    self.lastSentActivePlayer = playerID
+    self.transport:request({operation = "set_active", player = playerID}, function(ok)
+        if not ok and self.lastSentActivePlayer == playerID then
+            self.lastSentActivePlayer = nil
+        end
+    end)
 end
 
 function Runtime:_resolveTarget(callback)
@@ -201,6 +215,7 @@ end
 
 function Runtime:_synchronizeActive()
     if self.shuttingDown or not self.resolver:anyRunning() then return end
+    if self.controller.processing or #self.controller.queue > 0 then return end
     if self.injectedPlayer then
         local candidates = self.resolver:orderedCandidates()
         if candidates[1] then self.controller:synchronize(candidates[1]) end

@@ -121,6 +121,25 @@ return {
             end,
         },
         {
+            name = "probe watchdog scales with more than two targets",
+            run = function()
+                local c = context()
+                c:ready()
+                c:request({
+                    operation = "probe",
+                    targets = {
+                        {player = "music", bundleID = "com.apple.Music", pid = 200},
+                        {player = "spotify", bundleID = "com.spotify.client", pid = 100},
+                        {player = "third", bundleID = "com.example.third", pid = 300},
+                    },
+                })
+                c:timer(20)
+                eq(c.results[1][1], false)
+                eq(c.results[1][3], "control-response-timeout")
+                eq(c.tasks[1].closed, true)
+            end,
+        },
+        {
             name = "fragmented frames wait for newline",
             run = function()
                 local c = context()

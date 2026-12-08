@@ -17,6 +17,7 @@ struct Request: Decodable {
     let generation: Int
     let operation: String
     let player: String?
+    let activePlayer: String?
     let bundleID: String?
     let pid: Int32?
     let targetGeneration: Int?
@@ -158,21 +159,12 @@ guard let singletonPort = CFMessagePortCreateLocal(kCFAllocatorDefault,
 
 let stateQueue = DispatchQueue(label: "music-player-control.state")
 var pendingSave: DispatchWorkItem?
-var dirtySegments: [String: Int] = [:]
-var dirtyActivePlayer: String?
+var pendingState = PendingState()
 
 func flushState() throws {
     pendingSave?.cancel()
     pendingSave = nil
-    let segments = dirtySegments
-    for (player, segment) in segments {
-        try persistSegment(segment, player: player, stateDirectory: stateDirectory)
-        dirtySegments.removeValue(forKey: player)
-    }
-    if let active = dirtyActivePlayer {
-        try persistActivePlayer(active, stateDirectory: stateDirectory)
-        dirtyActivePlayer = nil
-    }
+    try pendingState.flush(stateDirectory: stateDirectory)
 }
 
 func scheduleSave() {
@@ -228,18 +220,20 @@ do {
                 case "write":
                     guard let player = request.player else { throw fail("missing-player") }
                     guard let segment = request.value else { throw fail("missing-segment") }
-                    try validatePlayer(player)
                     try stateQueue.sync {
-                        dirtySegments[player] = segment
-                        dirtyActivePlayer = player
+                        try pendingState.recordWrite(
+                            player: player,
+                            segment: segment,
+                            activePlayer: request.activePlayer
+                        )
                         try flushState()
                     }
                 case "set_active":
                     guard let player = request.player else { throw fail("missing-player") }
-                    try validatePlayer(player)
                     try stateQueue.sync {
-                        dirtyActivePlayer = player
-                        try flushState()
+                        if try pendingState.recordActive(player) {
+                            scheduleSave()
+                        }
                     }
                 case "probe":
                     guard let targets = request.targets, !targets.isEmpty else {
@@ -298,9 +292,8 @@ do {
                         value: value
                     )
                     let segment = (value * 16 + 50) / 100
-                    stateQueue.sync {
-                        dirtySegments[player] = segment
-                        dirtyActivePlayer = player
+                    try stateQueue.sync {
+                        try pendingState.recordSet(player: player, segment: segment)
                         scheduleSave()
                     }
                 default:

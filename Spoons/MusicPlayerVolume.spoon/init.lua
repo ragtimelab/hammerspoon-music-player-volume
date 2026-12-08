@@ -75,6 +75,9 @@ function obj:init()
 end
 
 function obj:_publishStatus(configurationError)
+    if not (hs.json and hs.json.encode and hs.processInfo) then return end
+    local ok = ensureDirectory(self.stateDirectory)
+    if not ok then return end
     local state = self:status()
     state.hammerspoonPID = hs.processInfo.processID
     state.buildID = self.buildID
@@ -136,8 +139,6 @@ function obj:startConfigured()
         self:_publishStatus(tostring(err):match("([^:]+)$") or tostring(err))
         return self
     end
-    self:_publishStatus()
-    self._statusTimer = hs.timer.new(2, function() self:_publishStatus() end):start()
     return self
 end
 
@@ -204,6 +205,11 @@ function obj:start()
     })
     self._started = true
     self:_setHotkeysEnabled(true)
+    self._loadedAt = self._loadedAt or (hs.timer and hs.timer.secondsSinceEpoch and hs.timer.secondsSinceEpoch() or nil)
+    self:_publishStatus()
+    if not self._statusTimer and hs.timer and hs.timer.new then
+        self._statusTimer = hs.timer.new(2, function() self:_publishStatus() end):start()
+    end
 
     self._previousShutdownCallback = hs.shutdownCallback
     self._shutdownCallback = function()
@@ -228,6 +234,7 @@ function obj:stop()
         self._runtime = nil
     end
     self._started = false
+    self._lastStatus = nil
     self:_setHotkeysEnabled(false)
 
     if hs.shutdownCallback == self._shutdownCallback then

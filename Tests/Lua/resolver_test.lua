@@ -112,6 +112,25 @@ return {
             end,
         },
         {
+            name = "probe-confirmed playing player retains recency after pausing over previously activated app",
+            run = function()
+                local r = Resolver.new({players = Players})
+                r:setRunning("music", 100)
+                r:setRunning("spotify", 200)
+                r:recordActivation("music")
+                local playingWinner = r:selectFromProbe({
+                    {player = "music", pid = 100, ok = true, state = "paused"},
+                    {player = "spotify", pid = 200, ok = true, state = "playing"},
+                })
+                eq(playingWinner.id, "spotify", "playing spotify wins")
+                local pausedWinner = r:selectFromProbe({
+                    {player = "music", pid = 100, ok = true, state = "paused"},
+                    {player = "spotify", pid = 200, ok = true, state = "paused"},
+                })
+                eq(pausedWinner.id, "spotify", "recently playing spotify stays preferred after pausing")
+            end,
+        },
+        {
             name = "PID replacement increments targetGeneration and clears stale state",
             run = function()
                 local r = Resolver.new({players = Players})

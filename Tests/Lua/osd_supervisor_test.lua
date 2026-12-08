@@ -216,7 +216,7 @@ return {
             end,
         },
         {
-            name = "Spotify lifecycle resets fault state",
+            name = "player lifecycle resets fault state",
             run = function()
                 local context = makeContext()
                 context.supervisor:setDesiredRunning(true)
